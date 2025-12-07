@@ -1,9 +1,9 @@
 'use client';
 
-import { calculateRoundScores } from '@/lib/gameLogic';
+import { calculateRoundScores, findValidDutchPile } from '@/lib/gameLogic';
 import { useGameStore } from '@/lib/gameStore';
 import { soundManager } from '@/lib/sounds';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ControlsHelp } from './ControlsHelp';
 import { DutchPilesArea } from './DutchPilesArea';
 import { PlayerArea } from './PlayerArea';
@@ -22,6 +22,10 @@ const difficultyDelays: Record<Difficulty, { avg: number; stdDev: number }> = {
 export function GameBoard() {
     const [gameStarted, setGameStarted] = useState(false);
     const [showControls, setShowControls] = useState(true);
+    const [currentDifficulty, setCurrentDifficulty] = useState<Difficulty>('easy');
+    const [hintedPiles, setHintedPiles] = useState<Set<string>>(new Set());
+    const lastBoardStateRef = useRef<string>('');
+    const hintTimerRef = useRef<NodeJS.Timeout | null>(null);
 
     const {
         phase,
@@ -77,8 +81,92 @@ export function GameBoard() {
     const handleStartGame = (playerName: string, difficulty: Difficulty) => {
         setOnSound((sound) => soundManager.play(sound));
         initialize(playerName, difficultyDelays[difficulty].avg, difficultyDelays[difficulty].stdDev);
+        setCurrentDifficulty(difficulty);
         setGameStarted(true);
     };
+
+    // Calculate which piles have valid Dutch moves (for hints)
+    const availableMoves = useMemo(() => {
+        const humanPlayer = players.find(p => p.isHuman);
+        if (!humanPlayer || phase !== 'playing') return new Set<string>();
+
+        const moves = new Set<string>();
+
+        // Check blitz pile
+        if (humanPlayer.blitzPile.length > 0) {
+            const card = humanPlayer.blitzPile[humanPlayer.blitzPile.length - 1];
+            if (findValidDutchPile(card, dutchPiles) >= -1) {
+                moves.add('blitz');
+            }
+        }
+
+        // Check post piles
+        for (let i = 0; i < humanPlayer.postPiles.length; i++) {
+            if (humanPlayer.postPiles[i].length > 0) {
+                const card = humanPlayer.postPiles[i][humanPlayer.postPiles[i].length - 1];
+                if (findValidDutchPile(card, dutchPiles) >= -1) {
+                    moves.add(`post-${i}`);
+                }
+            }
+        }
+
+        // Check wood pile
+        if (humanPlayer.woodPile.length > 0) {
+            const card = humanPlayer.woodPile[humanPlayer.woodPile.length - 1];
+            if (findValidDutchPile(card, dutchPiles) >= -1) {
+                moves.add('wood');
+            }
+        }
+
+        return moves;
+    }, [players, dutchPiles, phase]);
+
+    // Create a board state signature for detecting changes
+    const boardStateSignature = useMemo(() => {
+        const humanPlayer = players.find(p => p.isHuman);
+        if (!humanPlayer) return '';
+        return JSON.stringify({
+            blitz: humanPlayer.blitzPile.length > 0 ? humanPlayer.blitzPile[humanPlayer.blitzPile.length - 1]?.id : null,
+            posts: humanPlayer.postPiles.map(p => p.length > 0 ? p[p.length - 1]?.id : null),
+            wood: humanPlayer.woodPile.length > 0 ? humanPlayer.woodPile[humanPlayer.woodPile.length - 1]?.id : null,
+            dutchCount: dutchPiles.length,
+            dutchTops: dutchPiles.map(p => p.cards[p.cards.length - 1]?.id),
+        });
+    }, [players, dutchPiles]);
+
+    // Hint timer effect - show hints after 4 seconds of no action on easy mode
+    useEffect(() => {
+        // Clear existing timer
+        if (hintTimerRef.current) {
+            clearTimeout(hintTimerRef.current);
+            hintTimerRef.current = null;
+        }
+
+        // Only show hints on easy mode during playing phase
+        if (currentDifficulty !== 'easy' || phase !== 'playing' || availableMoves.size === 0) {
+            // Use a microtask to avoid synchronous setState in effect
+            const timeoutId = setTimeout(() => setHintedPiles(new Set()), 0);
+            return () => clearTimeout(timeoutId);
+        }
+
+        // Board state changed - clear hints and start new timer
+        if (boardStateSignature !== lastBoardStateRef.current) {
+            lastBoardStateRef.current = boardStateSignature;
+            // Clear hints immediately via microtask
+            setTimeout(() => setHintedPiles(new Set()), 0);
+
+            // Start timer to show hints after 4 seconds
+            hintTimerRef.current = setTimeout(() => {
+                setHintedPiles(availableMoves);
+            }, 4000);
+        }
+
+        return () => {
+            if (hintTimerRef.current) {
+                clearTimeout(hintTimerRef.current);
+            }
+        };
+    }, [boardStateSignature, availableMoves, currentDifficulty, phase]);
 
     // Show start screen if game hasn't started
     if (!gameStarted) {
@@ -121,23 +209,34 @@ export function GameBoard() {
 
     return (
         <div className="min-h-screen bg-gradient-to-b from-gray-900 to-gray-800 p-4">
-            {/* Fixed notification for "1" card - outside normal flow */}
-            {selectedSource !== null && (() => {
-                const { pile, index } = selectedSource;
-                let card = null;
-                if (pile === 'blitz' && humanPlayer.blitzPile.length > 0) {
-                    card = humanPlayer.blitzPile[humanPlayer.blitzPile.length - 1];
-                } else if (pile === 'wood' && humanPlayer.woodPile.length > 0) {
-                    card = humanPlayer.woodPile[humanPlayer.woodPile.length - 1];
-                } else if (pile === 'post' && humanPlayer.postPiles[index]?.length > 0) {
-                    card = humanPlayer.postPiles[index][humanPlayer.postPiles[index].length - 1];
-                }
-                return card?.number === 1;
-            })() && (
-                    <div className="fixed top-16 left-1/2 -translate-x-1/2 z-40 bg-yellow-500 text-black px-4 py-2 rounded-lg font-semibold shadow-lg">
-                        Press <span className="font-mono font-bold">Enter</span> to start a new Dutch pile
-                    </div>
-                )}
+            {/* Fixed notification for selected pile - outside normal flow */}
+            {selectedSource !== null && (
+                <div className="fixed top-2 left-1/2 -translate-x-1/2 z-40 bg-gray-800 border border-gray-600 text-white px-4 py-2 rounded-lg shadow-lg flex items-center gap-3">
+                    <span className="text-green-400 font-semibold">
+                        ✓ Selected: {selectedSource.pile.toUpperCase()}
+                        {selectedSource.pile === 'post' ? ` #${selectedSource.index + 1}` : ''}
+                    </span>
+                    <span className="text-gray-400 text-sm">
+                        → <span className="text-yellow-400">a-z</span> Dutch, <span className="text-yellow-400">2-4</span> post, <span className="text-yellow-400">ESC</span> cancel
+                    </span>
+                    {(() => {
+                        const { pile, index } = selectedSource;
+                        let card = null;
+                        if (pile === 'blitz' && humanPlayer.blitzPile.length > 0) {
+                            card = humanPlayer.blitzPile[humanPlayer.blitzPile.length - 1];
+                        } else if (pile === 'wood' && humanPlayer.woodPile.length > 0) {
+                            card = humanPlayer.woodPile[humanPlayer.woodPile.length - 1];
+                        } else if (pile === 'post' && humanPlayer.postPiles[index]?.length > 0) {
+                            card = humanPlayer.postPiles[index][humanPlayer.postPiles[index].length - 1];
+                        }
+                        return card?.number === 1 ? (
+                            <span className="bg-yellow-500 text-black px-2 py-0.5 rounded font-semibold text-sm">
+                                Press <span className="font-mono font-bold">Enter</span> for new Dutch pile
+                            </span>
+                        ) : null;
+                    })()}
+                </div>
+            )}
 
             {/* Pause overlay */}
             {phase === 'paused' && (
@@ -234,6 +333,7 @@ export function GameBoard() {
                             position="bottom"
                             isCurrentPlayer
                             selectedSource={selectedSource}
+                            hintedPiles={hintedPiles}
                             typingArea={
                                 <TypingArea
                                     currentWord={currentWord}
@@ -258,7 +358,6 @@ export function GameBoard() {
                             </button>
                             {showControls && (
                                 <ControlsHelp
-                                    selectedSource={selectedSource}
                                     inputMode={inputMode}
                                 />
                             )}

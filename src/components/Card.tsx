@@ -6,6 +6,7 @@ interface CardProps {
     card?: CardType;
     faceDown?: boolean;
     selected?: boolean;
+    hinted?: boolean;
     small?: boolean;
     stacked?: boolean;
     stackOffset?: number;
@@ -31,6 +32,7 @@ export function Card({
     card,
     faceDown = false,
     selected = false,
+    hinted = false,
     small = false,
     stacked = false,
     stackOffset = 0,
@@ -70,12 +72,19 @@ export function Card({
     const selectedClass = selected
         ? 'ring-4 ring-white ring-opacity-80 scale-105'
         : '';
+    // Slow, gentle hint glow - uses custom animation duration
+    const hintedClass = hinted && !selected
+        ? 'ring-4 ring-green-400/60'
+        : '';
+    const hintedStyle = hinted && !selected
+        ? { animation: 'pulse 2.5s cubic-bezier(0.4, 0, 0.6, 1) infinite' }
+        : {};
     const centerSize = small ? 'text-xl' : 'text-3xl';
 
     return (
         <div
-            className={`${baseSize} rounded-lg border-2 ${colorClass} ${textColor} shadow-md flex flex-col items-center justify-between p-1 cursor-pointer hover:scale-105 transition-transform ${selectedClass}`}
-            style={stacked ? { marginLeft: `-${stackOffset}px` } : undefined}
+            className={`${baseSize} rounded-lg border-2 ${colorClass} ${textColor} shadow-md flex flex-col items-center justify-between p-1 cursor-pointer hover:scale-105 transition-transform ${selectedClass} ${hintedClass}`}
+            style={{ ...(stacked ? { marginLeft: `-${stackOffset}px` } : {}), ...hintedStyle }}
             onClick={onClick}
         >
             {/* Top left number */}

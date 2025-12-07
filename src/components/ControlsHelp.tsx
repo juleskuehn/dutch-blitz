@@ -1,11 +1,10 @@
 'use client';
 
 interface ControlsHelpProps {
-    selectedSource: { pile: string; index: number } | null;
     inputMode?: string;
 }
 
-export function ControlsHelp({ selectedSource, inputMode }: ControlsHelpProps) {
+export function ControlsHelp({ inputMode }: ControlsHelpProps) {
     return (
         <div className="bg-gray-800/50 rounded-lg p-3 text-xs">
             <div className="font-bold text-gray-300 mb-2">CONTROLS</div>
@@ -30,18 +29,6 @@ export function ControlsHelp({ selectedSource, inputMode }: ControlsHelpProps) {
                     <span className="text-yellow-400 font-mono">ESC</span> → Cancel / Pause
                 </div>
             </div>
-
-            {selectedSource && (
-                <div className="mt-2 pt-2 border-t border-gray-700">
-                    <span className="text-green-400 font-semibold">
-                        ✓ Selected: {selectedSource.pile.toUpperCase()}
-                        {selectedSource.pile === 'post' ? ` #${selectedSource.index + 1}` : ''}
-                    </span>
-                    <span className="text-gray-400 ml-2">
-                        → Press <span className="text-yellow-400">a-z</span> for Dutch, <span className="text-yellow-400">2-4</span> for post
-                    </span>
-                </div>
-            )}
         </div>
     );
 }

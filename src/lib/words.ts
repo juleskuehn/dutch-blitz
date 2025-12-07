@@ -23,10 +23,43 @@ export const THREE_LETTER_WORDS = [
     'cob', 'cod', 'cog', 'cop', 'cow', 'cry', 'cub', 'dam', 'den', 'dew',
 ];
 
-// Get a random word
+// Fisher-Yates shuffle
+function shuffleArray<T>(array: T[]): T[] {
+    const shuffled = [...array];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    return shuffled;
+}
+
+// Word cycling state - shuffles list and iterates through without repeats
+let shuffledWords: string[] = [];
+let currentWordIndex = 0;
+
+function initializeWordList() {
+    shuffledWords = shuffleArray(THREE_LETTER_WORDS);
+    currentWordIndex = 0;
+}
+
+// Initialize on first load
+initializeWordList();
+
+// Get next word from shuffled list (cycles through all words before reshuffling)
 export function getRandomWord(): string {
-    const index = Math.floor(Math.random() * THREE_LETTER_WORDS.length);
-    return THREE_LETTER_WORDS[index];
+    // If we've gone through all words, reshuffle
+    if (currentWordIndex >= shuffledWords.length) {
+        initializeWordList();
+    }
+
+    const word = shuffledWords[currentWordIndex];
+    currentWordIndex++;
+    return word;
+}
+
+// Reset word list (useful for new games)
+export function resetWordList(): void {
+    initializeWordList();
 }
 
 // Check if input matches the target word

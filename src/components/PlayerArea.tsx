@@ -11,6 +11,7 @@ interface PlayerAreaProps {
     selectedSource?: { pile: string; index: number } | null;
     onSelectSource?: (pile: string, index: number) => void;
     typingArea?: React.ReactNode;
+    hintedPiles?: Set<string>; // 'blitz', 'post-0', 'post-1', 'post-2', 'wood'
 }
 
 export function PlayerArea({
@@ -20,6 +21,7 @@ export function PlayerArea({
     selectedSource,
     onSelectSource,
     typingArea,
+    hintedPiles,
 }: PlayerAreaProps) {
     const isRotated = position === 'top';
     const isVertical = position === 'left' || position === 'right';
@@ -39,6 +41,12 @@ export function PlayerArea({
 
     const isSelected = (pile: string, index: number) => {
         return selectedSource?.pile === pile && selectedSource?.index === index;
+    };
+
+    const isHinted = (pile: string, index: number = 0) => {
+        if (!hintedPiles) return false;
+        if (pile === 'post') return hintedPiles.has(`post-${index}`);
+        return hintedPiles.has(pile);
     };
 
     const handleClick = (pile: string, index: number) => {
@@ -101,6 +109,7 @@ export function PlayerArea({
                     <Card
                         card={blitzTopCard || undefined}
                         selected={isSelected('blitz', 0)}
+                        hinted={isHinted('blitz')}
                         onClick={() => handleClick('blitz', 0)}
                         label="Empty!"
                     />
@@ -134,6 +143,7 @@ export function PlayerArea({
                                             <Card
                                                 card={card}
                                                 selected={j === visibleCards.length - 1 && isSelected('post', i)}
+                                                hinted={j === visibleCards.length - 1 && isHinted('post', i)}
                                                 onClick={j === visibleCards.length - 1 ? () => handleClick('post', i) : undefined}
                                             />
                                         </div>
@@ -178,6 +188,7 @@ export function PlayerArea({
                                 <Card
                                     card={card}
                                     selected={i === woodPileVisible.length - 1 && isSelected('wood', 0)}
+                                    hinted={i === woodPileVisible.length - 1 && isHinted('wood')}
                                     onClick={i === woodPileVisible.length - 1 ? () => handleClick('wood', 0) : undefined}
                                 />
                             </div>
