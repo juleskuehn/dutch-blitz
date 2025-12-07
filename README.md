@@ -1,36 +1,107 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Dutch Blitz Typing
+
+A web-based typing game inspired by Dutch Blitz, where you race against AI opponents to empty your Blitz pile using keyboard controls.
+
+## Features
+
+- **Typing-based card flipping**: Type 3-letter words to flip cards from your hand to the wood pile
+- **Keyboard-only controls**: All actions are performed via keyboard for a seamless typing experience
+- **3 AI opponents**: Race against computer-controlled players with configurable difficulty
+- **Real-time gameplay**: No turns - everyone plays simultaneously
+- **Score tracking**: Track points across multiple rounds
+
+## Game Rules
+
+### Objective
+Be the first player to empty your **Blitz pile** (10 cards). When you do, yell "Blitz!" and the round ends.
+
+### Card Types
+- **Boy cards**: Red and Blue
+- **Girl cards**: Yellow and Green
+- Each color has cards numbered 1-10
+
+### Piles
+- **Blitz pile**: Your main pile of 10 cards. Empty this to win!
+- **Post piles**: 3 piles where you can build descending, alternating gender sequences
+- **Wood pile**: Where flipped cards from your hand go
+- **Hand**: Your remaining cards (flip 3 at a time by typing)
+- **Dutch piles**: Shared center piles, built ascending by same color (1-10)
+
+### Controls
+
+| Key | Action |
+|-----|--------|
+| Type word | Flip 3 cards from hand to wood pile |
+| `0` | Select wood pile top card |
+| `1` | Select blitz pile top card |
+| `2`, `3`, `4` | Select post pile / Play to post pile |
+| `a`-`z` | Play selected card to Dutch pile |
+| `ESC` | Cancel current selection |
+
+### Playing Cards
+
+1. **To Dutch piles**: Select a card (0-4), then press a letter key. Cards must be placed in ascending order (1-10) and same color. New piles are auto-assigned letters.
+
+2. **To Post piles**: Select a card (0-4), then press 2-4 to play to that post pile. Cards must be descending and alternate between boy/girl cards.
+
+### Scoring
+- **-2 points** for each card remaining in your Blitz pile
+- **+1 point** for each card you played to Dutch piles
+- First to 75 points wins the game
+
+## Tech Stack
+
+- **Frontend**: Next.js 16+ with React and TypeScript
+- **Styling**: Tailwind CSS
+- **State Management**: Zustand
+- **Database**: MongoDB (ready for Phase 2 multiplayer)
+- **Audio**: Web Audio API for sound effects
 
 ## Getting Started
 
-First, run the development server:
-
 ```bash
+# Install dependencies
+npm install
+
+# Start development server
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+
+# Open http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Project Structure
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```
+src/
+├── app/                 # Next.js app router
+├── components/          # React components
+│   ├── Card.tsx         # Card display component
+│   ├── PlayerArea.tsx   # Player's card area
+│   ├── DutchPilesArea.tsx # Center Dutch piles
+│   ├── TypingArea.tsx   # Word typing interface
+│   ├── GameBoard.tsx    # Main game layout
+│   ├── RoundEndScreen.tsx # Score display
+│   └── StartScreen.tsx  # Game intro screen
+├── lib/                 # Game logic and utilities
+│   ├── gameLogic.ts     # Core game rules
+│   ├── gameStore.ts     # Zustand state store
+│   ├── words.ts         # Word list for typing
+│   ├── sounds.ts        # Sound effect manager
+│   ├── utils.ts         # Helper functions
+│   └── mongodb.ts       # Database connection
+└── types/               # TypeScript definitions
+    └── game.ts          # Game type definitions
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Phase 2 Roadmap
 
-## Learn More
+- [ ] User authentication
+- [ ] Online multiplayer with WebSocket
+- [ ] Leaderboards
+- [ ] Custom game rooms
+- [ ] Difficulty settings
+- [ ] Longer word options
 
-To learn more about Next.js, take a look at the following resources:
+## License
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+MIT

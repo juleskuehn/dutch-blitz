@@ -1,0 +1,50 @@
+// 3-letter words for the typing challenge
+// Curated list of common, easy-to-type words
+export const THREE_LETTER_WORDS = [
+    'the', 'and', 'for', 'are', 'but', 'not', 'you', 'all', 'can', 'had',
+    'her', 'was', 'one', 'our', 'out', 'day', 'get', 'has', 'him', 'his',
+    'how', 'its', 'may', 'new', 'now', 'old', 'see', 'way', 'who', 'boy',
+    'did', 'own', 'say', 'she', 'too', 'use', 'dad', 'mom', 'big', 'end',
+    'far', 'got', 'let', 'put', 'run', 'set', 'top', 'try', 'ask', 'bad',
+    'buy', 'cut', 'dog', 'eat', 'few', 'fit', 'fun', 'hot', 'job', 'key',
+    'low', 'man', 'mix', 'pay', 'red', 'sit', 'sun', 'ten', 'two', 'win',
+    'yes', 'yet', 'ago', 'air', 'arm', 'art', 'bag', 'bar', 'bed', 'bit',
+    'box', 'bus', 'car', 'cat', 'cup', 'dry', 'due', 'egg', 'eye', 'fan',
+    'fly', 'fox', 'gas', 'guy', 'hat', 'hit', 'ice', 'ill', 'ink', 'jar',
+    'jet', 'joy', 'kid', 'kit', 'lab', 'lap', 'law', 'lay', 'leg', 'lie',
+    'lip', 'log', 'lot', 'map', 'mat', 'mud', 'net', 'nut', 'oak', 'odd',
+    'oil', 'pan', 'pen', 'pet', 'pie', 'pig', 'pin', 'pit', 'pop', 'pot',
+    'raw', 'rib', 'rod', 'row', 'rub', 'rug', 'sad', 'sea', 'shy', 'sin',
+    'six', 'ski', 'sky', 'son', 'spy', 'sum', 'tan', 'tap', 'tax', 'tea',
+    'tie', 'tin', 'tip', 'toe', 'ton', 'toy', 'van', 'war', 'wax', 'web',
+    'wet', 'wig', 'wit', 'won', 'zoo', 'act', 'add', 'age', 'aid', 'aim',
+    'ant', 'any', 'ape', 'arc', 'ash', 'ate', 'awe', 'axe', 'bay', 'bee',
+    'bet', 'bid', 'bin', 'bow', 'bud', 'bug', 'bun', 'cab', 'cam', 'cap',
+    'cob', 'cod', 'cog', 'cop', 'cow', 'cry', 'cub', 'dam', 'den', 'dew',
+];
+
+// Get a random word
+export function getRandomWord(): string {
+    const index = Math.floor(Math.random() * THREE_LETTER_WORDS.length);
+    return THREE_LETTER_WORDS[index];
+}
+
+// Check if input matches the target word
+export function checkWord(input: string, target: string): boolean {
+    return input.toLowerCase() === target.toLowerCase();
+}
+
+// Get partial match status for visual feedback
+export function getMatchStatus(input: string, target: string): ('correct' | 'incorrect' | 'pending')[] {
+    const result: ('correct' | 'incorrect' | 'pending')[] = [];
+
+    for (let i = 0; i < target.length; i++) {
+        if (i < input.length) {
+            result.push(input[i].toLowerCase() === target[i].toLowerCase() ? 'correct' : 'incorrect');
+        } else {
+            result.push('pending');
+        }
+    }
+
+    return result;
+}
