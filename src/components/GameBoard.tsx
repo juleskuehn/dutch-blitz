@@ -11,8 +11,17 @@ import { RoundEndScreen } from './RoundEndScreen';
 import { StartScreen } from './StartScreen';
 import { TypingArea } from './TypingArea';
 
+type Difficulty = 'easy' | 'normal' | 'hard';
+
+const difficultyDelays: Record<Difficulty, { avg: number; stdDev: number }> = {
+    easy: { avg: 4000, stdDev: 1000 },
+    normal: { avg: 2000, stdDev: 500 },
+    hard: { avg: 1000, stdDev: 250 },
+};
+
 export function GameBoard() {
     const [gameStarted, setGameStarted] = useState(false);
+    const [showControls, setShowControls] = useState(true);
 
     const {
         phase,
@@ -30,6 +39,7 @@ export function GameBoard() {
         startNextRound,
         setOnSound,
         togglePause,
+        stopAI,
     } = useGameStore();
 
     // Handle keyboard input
@@ -40,8 +50,8 @@ export function GameBoard() {
             // Prevent default for game keys
             if (
                 e.key === 'Escape' ||
-                e.key === ' ' ||
                 e.key === 'Enter' ||
+                e.key === 'Backspace' ||
                 (e.key >= 'a' && e.key <= 'z') ||
                 (e.key >= '0' && e.key <= '4')
             ) {
@@ -57,10 +67,16 @@ export function GameBoard() {
         return () => window.removeEventListener('keydown', onKeyDown);
     }, [onKeyDown]);
 
+    // Quit game handler
+    const handleQuitGame = () => {
+        stopAI();
+        setGameStarted(false);
+    };
+
     // Start game handler
-    const handleStartGame = (playerName: string) => {
+    const handleStartGame = (playerName: string, difficulty: Difficulty) => {
         setOnSound((sound) => soundManager.play(sound));
-        initialize(playerName);
+        initialize(playerName, difficultyDelays[difficulty].avg, difficultyDelays[difficulty].stdDev);
         setGameStarted(true);
     };
 
@@ -105,18 +121,44 @@ export function GameBoard() {
 
     return (
         <div className="min-h-screen bg-gradient-to-b from-gray-900 to-gray-800 p-4">
+            {/* Fixed notification for "1" card - outside normal flow */}
+            {selectedSource !== null && (() => {
+                const { pile, index } = selectedSource;
+                let card = null;
+                if (pile === 'blitz' && humanPlayer.blitzPile.length > 0) {
+                    card = humanPlayer.blitzPile[humanPlayer.blitzPile.length - 1];
+                } else if (pile === 'wood' && humanPlayer.woodPile.length > 0) {
+                    card = humanPlayer.woodPile[humanPlayer.woodPile.length - 1];
+                } else if (pile === 'post' && humanPlayer.postPiles[index]?.length > 0) {
+                    card = humanPlayer.postPiles[index][humanPlayer.postPiles[index].length - 1];
+                }
+                return card?.number === 1;
+            })() && (
+                    <div className="fixed top-16 left-1/2 -translate-x-1/2 z-40 bg-yellow-500 text-black px-4 py-2 rounded-lg font-semibold shadow-lg">
+                        Press <span className="font-mono font-bold">Enter</span> to start a new Dutch pile
+                    </div>
+                )}
+
             {/* Pause overlay */}
             {phase === 'paused' && (
                 <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
                     <div className="bg-gray-900 rounded-xl p-8 text-center border border-gray-700">
                         <h2 className="text-3xl font-bold text-yellow-400 mb-4">⏸️ PAUSED</h2>
-                        <p className="text-gray-300 mb-6">Press SPACE to resume</p>
-                        <button
-                            onClick={togglePause}
-                            className="px-6 py-3 bg-yellow-500 hover:bg-yellow-400 text-black font-bold rounded-lg transition-colors"
-                        >
-                            Resume Game
-                        </button>
+                        <p className="text-gray-300 mb-6">Press ESC to resume</p>
+                        <div className="flex gap-4 justify-center">
+                            <button
+                                onClick={togglePause}
+                                className="px-6 py-3 bg-yellow-500 hover:bg-yellow-400 text-black font-bold rounded-lg transition-colors"
+                            >
+                                Resume Game
+                            </button>
+                            <button
+                                onClick={handleQuitGame}
+                                className="px-6 py-3 bg-gray-600 hover:bg-gray-500 text-white font-bold rounded-lg transition-colors"
+                            >
+                                Quit Game
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}
@@ -183,32 +225,43 @@ export function GameBoard() {
                 </div>
 
                 {/* Bottom: Human player area */}
-                <div className="mt-4 space-y-4">
-                    {/* Typing area */}
-                    <div className="flex justify-center">
-                        <TypingArea
-                            currentWord={currentWord}
-                            currentInput={currentInput}
-                            isActive={inputMode === 'typing'}
-                        />
-                    </div>
-
-                    {/* Player cards and controls */}
-                    <div className="flex justify-center gap-4">
+                <div className="mt-4 space-y-2">
+                    {/* Player cards with typing area in center */}
+                    <div className="flex justify-center items-end">
                         <PlayerArea
                             player={humanPlayer}
                             position="bottom"
                             isCurrentPlayer
                             selectedSource={selectedSource}
+                            typingArea={
+                                <TypingArea
+                                    currentWord={currentWord}
+                                    currentInput={currentInput}
+                                    isActive={inputMode === 'typing'}
+                                />
+                            }
                             onSelectSource={() => {
                                 // This is handled by keyboard for consistency
                             }}
                         />
                     </div>
 
-                    {/* Controls help */}
+                    {/* Controls help - hideable */}
                     <div className="flex justify-center">
-                        <ControlsHelp selectedSource={selectedSource} inputMode={inputMode} />
+                        <div className="flex flex-col items-center gap-1">
+                            <button
+                                onClick={() => setShowControls(!showControls)}
+                                className="text-xs text-gray-500 hover:text-gray-400 transition-colors"
+                            >
+                                {showControls ? '▼ Hide Controls' : '▶ Show Controls'}
+                            </button>
+                            {showControls && (
+                                <ControlsHelp
+                                    selectedSource={selectedSource}
+                                    inputMode={inputMode}
+                                />
+                            )}
+                        </div>
                     </div>
                 </div>
             </div>

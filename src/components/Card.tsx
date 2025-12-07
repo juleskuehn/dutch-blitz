@@ -39,7 +39,6 @@ export function Card({
 }: CardProps) {
     const baseSize = small ? 'w-12 h-16' : 'w-16 h-24';
     const fontSize = small ? 'text-lg' : 'text-2xl';
-    const genderSize = small ? 'text-xs' : 'text-sm';
 
     if (faceDown) {
         return (
@@ -67,10 +66,11 @@ export function Card({
 
     const colorClass = colorClasses[card.color];
     const textColor = textColorClasses[card.color];
-    const genderSymbol = card.gender === 'boy' ? '♂' : '♀';
+    const genderSymbol = card.gender === 'boy' ? '+' : '−';
     const selectedClass = selected
         ? 'ring-4 ring-white ring-opacity-80 scale-105'
         : '';
+    const centerSize = small ? 'text-xl' : 'text-3xl';
 
     return (
         <div
@@ -79,22 +79,18 @@ export function Card({
             onClick={onClick}
         >
             {/* Top left number */}
-            <div className="w-full flex justify-between items-start">
+            <div className="w-full flex justify-start items-start">
                 <span className={`${fontSize} font-bold leading-none`}>{card.number}</span>
-                <span className={genderSize}>{genderSymbol}</span>
             </div>
 
-            {/* Center symbol */}
+            {/* Center - gender symbol */}
             <div className="flex-1 flex items-center justify-center">
-                <div className="w-6 h-6 rounded-full bg-white/30 flex items-center justify-center">
-                    <span className="text-xs">✤</span>
-                </div>
+                <span className={`${centerSize} font-black drop-shadow-lg`} style={{ textShadow: '0 0 4px rgba(0,0,0,0.5)' }}>{genderSymbol}</span>
             </div>
 
             {/* Bottom right number (rotated) */}
-            <div className="w-full flex justify-between items-end rotate-180">
+            <div className="w-full flex justify-start items-end rotate-180">
                 <span className={`${fontSize} font-bold leading-none`}>{card.number}</span>
-                <span className={genderSize}>{genderSymbol}</span>
             </div>
         </div>
     );
@@ -111,6 +107,66 @@ export function CardBack({ small = false }: { small?: boolean }) {
             <div className="w-10 h-14 border border-amber-500 rounded flex items-center justify-center bg-amber-800/50">
                 <span className="text-amber-400 text-2xl">🎴</span>
             </div>
+        </div>
+    );
+}
+
+// Generate random but stable rotations for stack depth visualization
+const getStackRotation = (index: number, seed: number) => {
+    const hash = (index * 7 + seed * 13) % 11;
+    return (hash - 5) * 0.8; // -4 to +4 degrees
+};
+
+// Stacked pile component for consistent depth visualization
+interface StackedPileProps {
+    count: number;
+    seed: number;
+    children: React.ReactNode;
+    maxVisible?: number;
+    badge?: {
+        value: number | string;
+        color: 'red' | 'blue' | 'green';
+        position?: 'top-right' | 'bottom-right';
+        counterRotate?: boolean;
+    };
+}
+
+export function StackedPile({ count, seed, children, maxVisible = 5, badge }: StackedPileProps) {
+    const stackCount = Math.min(count - 1, maxVisible);
+    const badgeColors = {
+        red: 'bg-red-600',
+        blue: 'bg-blue-600',
+        green: 'bg-green-600',
+    };
+    const badgePosition = badge?.position === 'bottom-right'
+        ? '-bottom-1 -right-1'
+        : '-top-2 -right-2';
+    const badgeSize = badge?.position === 'bottom-right'
+        ? 'w-5 h-5 text-xs'
+        : 'w-6 h-6 text-sm';
+
+    return (
+        <div className="relative">
+            {/* Stack depth - facedown cards underneath with random rotation */}
+            {Array.from({ length: stackCount }).map((_, i) => (
+                <div
+                    key={`stack-${i}`}
+                    className="absolute w-16 h-24 -z-10"
+                    style={{
+                        transform: `rotate(${getStackRotation(i, seed)}deg)`,
+                        bottom: `${-2 - i * 1}px`,
+                        right: `${-2 - i * 1}px`,
+                    }}
+                >
+                    <CardBack />
+                </div>
+            ))}
+            {children}
+            {badge && (
+                <div className={`absolute ${badgePosition} ${badgeColors[badge.color]} text-white ${badgeSize} rounded-full flex items-center justify-center font-bold ${badge.counterRotate ? 'rotate-180' : ''}`}>
+                    {badge.value}
+                </div>
+            )}
         </div>
     );
 }

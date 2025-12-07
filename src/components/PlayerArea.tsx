@@ -1,7 +1,8 @@
 'use client';
 
 import { PlayerPosition, PlayerState } from '@/types/game';
-import { Card, CardBack } from './Card';
+import { Card, CardBack, StackedPile } from './Card';
+
 
 interface PlayerAreaProps {
     player: PlayerState;
@@ -9,6 +10,7 @@ interface PlayerAreaProps {
     isCurrentPlayer?: boolean;
     selectedSource?: { pile: string; index: number } | null;
     onSelectSource?: (pile: string, index: number) => void;
+    typingArea?: React.ReactNode;
 }
 
 export function PlayerArea({
@@ -17,6 +19,7 @@ export function PlayerArea({
     isCurrentPlayer = false,
     selectedSource,
     onSelectSource,
+    typingArea,
 }: PlayerAreaProps) {
     const isRotated = position === 'top';
     const isVertical = position === 'left' || position === 'right';
@@ -44,7 +47,7 @@ export function PlayerArea({
         }
     };
 
-    // For opponent areas (small cards, rotated if needed)
+    // For opponent areas (use CSS zoom for scaling, fix badge rotation)
     if (!isCurrentPlayer) {
         const rotationClass = isRotated ? 'rotate-180' : '';
         const containerClass = isVertical
@@ -52,28 +55,32 @@ export function PlayerArea({
             : 'flex items-center gap-2';
 
         return (
-            <div className={`${containerClass} ${rotationClass} p-2 bg-gray-800/50 rounded-lg`}>
+            <div
+                className={`${containerClass} ${rotationClass} p-2 bg-gray-800/50 rounded-lg`}
+                style={{ zoom: 0.75 }}
+            >
                 {/* Player name */}
-                <div className={`text-xs font-bold text-gray-300 ${isRotated ? 'rotate-180' : ''}`}>
+                <div className={`text-sm font-bold text-gray-300 ${isRotated ? 'rotate-180' : ''}`}>
                     {player.name}
                 </div>
 
-                {/* Blitz pile with count */}
-                <div className="relative">
+                {/* Blitz pile with count and depth */}
+                <StackedPile
+                    count={player.blitzPile.length}
+                    seed={player.id.charCodeAt(0)}
+                    badge={{ value: player.blitzPile.length, color: 'red', position: 'bottom-right', counterRotate: isRotated }}
+                >
                     {blitzTopCard ? (
-                        <Card card={blitzTopCard} small />
+                        <Card card={blitzTopCard} />
                     ) : (
-                        <Card small label="Empty" />
+                        <Card label="Empty" />
                     )}
-                    <div className="absolute -bottom-1 -right-1 bg-red-600 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center font-bold">
-                        {player.blitzPile.length}
-                    </div>
-                </div>
+                </StackedPile>
 
                 {/* Post piles */}
                 <div className={isVertical ? 'flex flex-col gap-1' : 'flex gap-1'}>
                     {postTopCards.map((card, i) => (
-                        <Card key={i} card={card || undefined} small label={`P${i + 1}`} />
+                        <Card key={i} card={card || undefined} label={`P${i + 1}`} />
                     ))}
                 </div>
             </div>
@@ -86,26 +93,18 @@ export function PlayerArea({
             {/* Blitz pile (with depth visualization) */}
             <div className="flex flex-col items-center">
                 <span className="text-xs text-gray-400 mb-1">BLITZ (1)</span>
-                <div className="relative">
-                    {/* Stack depth indicators */}
-                    {player.blitzPile.length > 1 && (
-                        <>
-                            <div className="absolute -bottom-1 -right-1 w-16 h-24 bg-gray-700 rounded-lg -z-10" />
-                            {player.blitzPile.length > 3 && (
-                                <div className="absolute -bottom-2 -right-2 w-16 h-24 bg-gray-600 rounded-lg -z-20" />
-                            )}
-                        </>
-                    )}
+                <StackedPile
+                    count={player.blitzPile.length}
+                    seed={1}
+                    badge={{ value: player.blitzPile.length, color: 'red' }}
+                >
                     <Card
                         card={blitzTopCard || undefined}
                         selected={isSelected('blitz', 0)}
                         onClick={() => handleClick('blitz', 0)}
                         label="Empty!"
                     />
-                    <div className="absolute -top-2 -right-2 bg-red-600 text-white text-sm rounded-full w-6 h-6 flex items-center justify-center font-bold">
-                        {player.blitzPile.length}
-                    </div>
-                </div>
+                </StackedPile>
             </div>
 
             {/* Divider */}
@@ -117,10 +116,6 @@ export function PlayerArea({
                     <div key={i} className="flex flex-col items-center">
                         <span className="text-xs text-gray-400 mb-1">POST ({i + 2})</span>
                         <div className="relative">
-                            {/* Stack depth for post piles */}
-                            {player.postPiles[i].length > 1 && (
-                                <div className="absolute -bottom-1 -right-1 w-16 h-24 bg-gray-700 rounded-lg -z-10" />
-                            )}
                             <Card
                                 card={card || undefined}
                                 selected={isSelected('post', i)}
@@ -140,18 +135,32 @@ export function PlayerArea({
             {/* Divider */}
             <div className="w-px h-24 bg-gray-600" />
 
-            {/* Wood pile (fanned) */}
+            {/* Typing area - centered between post and wood */}
+            {typingArea && (
+                <>
+                    <div className="flex flex-col items-center">
+                        {typingArea}
+                    </div>
+                    <div className="w-px h-24 bg-gray-600" />
+                </>
+            )}
+
+            {/* Wood pile (fanned) - fixed width container with 50% more spacing (24px) */}
             <div className="flex flex-col items-center">
                 <span className="text-xs text-gray-400 mb-1">WOOD (0)</span>
-                <div className="flex -space-x-10">
+                {/* Fixed width container for 3 fanned cards: base card (64px) + 2 offsets (48px) = 112px */}
+                <div className="relative w-32 h-24">
                     {woodPileVisible.length === 0 ? (
-                        <Card label="Empty" />
+                        /* Empty placeholder - same position as first card would be */
+                        <div className="absolute left-0">
+                            <Card label="Empty" />
+                        </div>
                     ) : (
                         woodPileVisible.map((card, i) => (
                             <div
                                 key={card.id}
-                                className={i === woodPileVisible.length - 1 ? '' : 'opacity-70'}
-                                style={{ transform: `translateX(${i * 8}px)` }}
+                                className={`absolute ${i === woodPileVisible.length - 1 ? '' : 'opacity-70'}`}
+                                style={{ left: `${i * 24}px` }}
                             >
                                 <Card
                                     card={card}
@@ -167,18 +176,17 @@ export function PlayerArea({
             {/* Hand (face down) */}
             <div className="flex flex-col items-center">
                 <span className="text-xs text-gray-400 mb-1">HAND</span>
-                <div className="relative">
+                <StackedPile
+                    count={player.hand.length}
+                    seed={99}
+                    badge={player.hand.length > 0 ? { value: player.hand.length, color: 'blue' } : undefined}
+                >
                     {player.hand.length > 0 ? (
-                        <>
-                            <CardBack />
-                            <div className="absolute -top-2 -right-2 bg-blue-600 text-white text-sm rounded-full w-6 h-6 flex items-center justify-center font-bold">
-                                {player.hand.length}
-                            </div>
-                        </>
+                        <CardBack />
                     ) : (
                         <Card label="Empty" />
                     )}
-                </div>
+                </StackedPile>
             </div>
         </div>
     );

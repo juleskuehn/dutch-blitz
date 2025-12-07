@@ -22,7 +22,7 @@ import { checkWord, getRandomWord } from './words';
 
 interface GameStore extends GameState {
     // Actions
-    initialize: (playerName?: string) => void;
+    initialize: (playerName?: string, avgDelay?: number, stdDevDelay?: number) => void;
 
     // Human player input
     setCurrentWord: () => void;
@@ -84,12 +84,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
         }));
     },
 
-    initialize: (playerName = 'Player') => {
+    initialize: (playerName = 'Player', avgDelay = 4000, stdDevDelay = 1000) => {
         const state = initializeGame(playerName);
         set({
             ...state,
             currentWord: getRandomWord(),
             aiIntervals: [],
+            aiDifficulty: {
+                averageDelay: avgDelay,
+                delayStdDev: stdDevDelay,
+            },
         });
         // Start AI after initialization
         setTimeout(() => get().runAI(), 100);
@@ -102,10 +106,25 @@ export const useGameStore = create<GameStore>((set, get) => ({
     handleKeyPress: (key: string) => {
         const state = get();
 
-        // Handle spacebar for pause toggle (works in playing or paused)
-        if (key === ' ') {
-            if (state.phase === 'playing' || state.phase === 'paused') {
+        // Handle Escape - cancel typing/selection first, then pause if nothing to cancel
+        if (key === 'Escape') {
+            if (state.phase === 'paused') {
+                // Resume from pause
                 get().togglePause();
+                return;
+            }
+            if (state.phase === 'playing') {
+                // If typing or has selection, cancel those first
+                if (state.currentInput || state.selectedSource || state.inputMode === 'typing') {
+                    set({
+                        currentInput: '',
+                        inputMode: 'idle',
+                        selectedSource: null,
+                    });
+                } else {
+                    // Nothing to cancel, so pause
+                    get().togglePause();
+                }
             }
             return;
         }
@@ -115,16 +134,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
         const humanPlayer = state.players.find(p => p.isHuman);
         if (!humanPlayer) return;
-
-        // Handle Escape - cancel current action
-        if (key === 'Escape') {
-            set({
-                currentInput: '',
-                inputMode: 'idle',
-                selectedSource: null,
-            });
-            return;
-        }
 
         // Handle source selection and target selection
         if (state.inputMode === 'idle' || state.inputMode === 'selectingSource' || state.inputMode === 'selectingTarget') {
@@ -192,6 +201,17 @@ export const useGameStore = create<GameStore>((set, get) => ({
         // Handle typing mode for flipping cards
         // Only allow typing when not selecting a target
         if ((state.inputMode === 'idle' || state.inputMode === 'typing') && !state.selectedSource) {
+            // Handle backspace
+            if (key === 'Backspace') {
+                if (state.currentInput.length > 0) {
+                    set({
+                        currentInput: state.currentInput.slice(0, -1),
+                        inputMode: state.currentInput.length === 1 ? 'idle' : 'typing'
+                    });
+                }
+                return;
+            }
+
             // Only process letter keys for typing
             if (key.length === 1 && key >= 'a' && key <= 'z') {
                 const newInput = state.currentInput + key;
@@ -215,10 +235,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
                             playerId: humanPlayer.id,
                         });
                     }
-                } else if (newInput.length >= (state.currentWord?.length || 3)) {
-                    // Wrong word - reset
-                    set({ currentInput: '' });
-                    state.onSound?.('invalidMove');
                 }
             }
         }

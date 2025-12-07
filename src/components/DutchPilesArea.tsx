@@ -1,7 +1,7 @@
 'use client';
 
 import { DutchPile as DutchPileType } from '@/types/game';
-import { Card } from './Card';
+import { Card, StackedPile } from './Card';
 
 interface DutchPilesAreaProps {
     dutchPiles: DutchPileType[];
@@ -23,7 +23,7 @@ export function DutchPilesArea({
                     Play a 1 to start a Dutch pile (auto-assigned letter)
                 </div>
             ) : (
-                <div className="flex flex-wrap justify-center gap-3 max-w-3xl">
+                <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-3 justify-items-center">
                     {dutchPiles.map((pile, index) => {
                         const topCard = pile.cards[pile.cards.length - 1];
                         const isSelected = selectedTarget === index;
@@ -44,19 +44,12 @@ export function DutchPilesArea({
                                 </span>
 
                                 {/* Card stack visualization */}
-                                <div className="relative">
-                                    {pile.cards.length > 1 && (
-                                        <div className="absolute -bottom-1 -right-1 w-16 h-24 bg-gray-700 rounded-lg -z-10" />
-                                    )}
+                                <StackedPile count={pile.cards.length} seed={index + 100}>
                                     <Card
                                         card={topCard}
                                         selected={isSelected}
                                     />
-                                    {/* Card count */}
-                                    <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 text-xs text-gray-400">
-                                        {pile.cards.length}/10
-                                    </div>
-                                </div>
+                                </StackedPile>
 
                                 {isComplete && (
                                     <span className="text-xs text-green-400 mt-1">✓ Complete</span>
