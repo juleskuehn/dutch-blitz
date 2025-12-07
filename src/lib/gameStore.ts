@@ -34,6 +34,7 @@ interface GameStore extends GameState {
     // Game flow
     checkWinner: () => boolean;
     startNextRound: () => void;
+    togglePause: () => void;
 
     // AI
     runAI: () => void;
@@ -100,6 +101,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
     handleKeyPress: (key: string) => {
         const state = get();
+
+        // Handle spacebar for pause toggle (works in playing or paused)
+        if (key === ' ') {
+            if (state.phase === 'playing' || state.phase === 'paused') {
+                get().togglePause();
+            }
+            return;
+        }
+
+        // Only process other keys when playing
         if (state.phase !== 'playing') return;
 
         const humanPlayer = state.players.find(p => p.isHuman);
@@ -115,9 +126,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
             return;
         }
 
-        // If in selectingSource mode, handle number keys for source selection
-        if (state.inputMode === 'idle' || state.inputMode === 'selectingSource') {
-            // Number keys 0-4 select source piles
+        // Handle source selection and target selection
+        if (state.inputMode === 'idle' || state.inputMode === 'selectingSource' || state.inputMode === 'selectingTarget') {
+            // Number keys 0-4 select source piles (or play to post if source already selected)
             if (key >= '0' && key <= '4') {
                 const num = parseInt(key);
                 let pile: PileType;
@@ -164,12 +175,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
             if (state.selectedSource && key.length === 1 && key >= 'a' && key <= 'z') {
                 const dutchIndex = state.dutchPiles.findIndex(p => p.letter === key);
 
-                // If no pile with this letter exists and we have a 1, create new pile
-                if (dutchIndex === -1) {
-                    get().playToTarget('dutch', -1); // -1 means new pile
-                } else {
-                    get().playToTarget('dutch', dutchIndex);
-                }
+                // If pile exists with this letter, play to it
+                // If no pile exists, try to create a new one (will work if card is a 1)
+                get().playToTarget('dutch', dutchIndex);
+                return;
+            }
+
+            // Enter key starts a new Dutch pile when a "1" card is selected
+            if (state.selectedSource && key === 'Enter') {
+                // Try to start a new pile (will only work if selected card is a 1)
+                get().playToTarget('dutch', -1);
                 return;
             }
         }
@@ -330,6 +345,19 @@ export const useGameStore = create<GameStore>((set, get) => ({
         });
         // Restart AI
         setTimeout(() => get().runAI(), 100);
+    },
+
+    togglePause: () => {
+        const state = get();
+        if (state.phase === 'playing') {
+            // Pause the game
+            get().stopAI();
+            set({ phase: 'paused' });
+        } else if (state.phase === 'paused') {
+            // Resume the game
+            set({ phase: 'playing' });
+            get().runAI();
+        }
     },
 
     runAI: () => {

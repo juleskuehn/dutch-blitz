@@ -49,7 +49,7 @@ export interface DutchPile {
 }
 
 // Game phases
-export type GamePhase = 'setup' | 'playing' | 'roundEnd' | 'gameEnd';
+export type GamePhase = 'setup' | 'playing' | 'paused' | 'roundEnd' | 'gameEnd';
 
 // Input mode for the human player
 export type InputMode = 'idle' | 'typing' | 'selectingSource' | 'selectingTarget';

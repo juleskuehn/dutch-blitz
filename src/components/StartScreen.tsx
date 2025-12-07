@@ -27,12 +27,12 @@ export function StartScreen({ onStart }: StartScreenProps) {
                         <div
                             key={color}
                             className={`w-12 h-16 rounded-lg flex items-center justify-center text-xl font-bold shadow-lg transform hover:scale-110 transition-transform ${color === 'red'
-                                    ? 'bg-red-500 text-white'
-                                    : color === 'blue'
-                                        ? 'bg-blue-500 text-white'
-                                        : color === 'yellow'
-                                            ? 'bg-yellow-400 text-gray-800'
-                                            : 'bg-green-500 text-white'
+                                ? 'bg-red-500 text-white'
+                                : color === 'blue'
+                                    ? 'bg-blue-500 text-white'
+                                    : color === 'yellow'
+                                        ? 'bg-yellow-400 text-gray-800'
+                                        : 'bg-green-500 text-white'
                                 }`}
                         >
                             {i + 1}
@@ -78,6 +78,12 @@ export function StartScreen({ onStart }: StartScreenProps) {
                         </div>
                         <div>
                             <span className="text-yellow-400 font-mono">2,3,4</span> Post piles
+                        </div>
+                        <div>
+                            <span className="text-yellow-400 font-mono">SPACE</span> Pause
+                        </div>
+                        <div>
+                            <span className="text-yellow-400 font-mono">a-z</span> Dutch piles
                         </div>
                         <div>
                             <span className="text-yellow-400 font-mono">ESC</span> Cancel

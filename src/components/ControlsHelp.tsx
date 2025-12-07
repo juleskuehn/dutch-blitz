@@ -15,7 +15,7 @@ export function ControlsHelp({ selectedSource, inputMode }: ControlsHelpProps) {
                     <span className="text-yellow-400 font-mono">Type word</span> → Flip to wood
                 </div>
                 <div>
-                    <span className="text-yellow-400 font-mono">ESC</span> → Cancel
+                    <span className="text-yellow-400 font-mono">SPACE</span> → Pause
                 </div>
                 <div>
                     <span className="text-yellow-400 font-mono">0</span> → Select wood pile
@@ -25,6 +25,9 @@ export function ControlsHelp({ selectedSource, inputMode }: ControlsHelpProps) {
                 </div>
                 <div>
                     <span className="text-yellow-400 font-mono">2,3,4</span> → Select/play to post
+                </div>
+                <div>
+                    <span className="text-yellow-400 font-mono">ESC</span> → Cancel
                 </div>
                 <div>
                     <span className="text-yellow-400 font-mono">a-z</span> → Play to Dutch pile
@@ -38,7 +41,7 @@ export function ControlsHelp({ selectedSource, inputMode }: ControlsHelpProps) {
                         {selectedSource.pile === 'post' ? ` #${selectedSource.index + 1}` : ''}
                     </span>
                     <span className="text-gray-400 ml-2">
-                        → Press <span className="text-yellow-400">a-z</span> for Dutch pile or <span className="text-yellow-400">2-4</span> for post pile
+                        → Press <span className="text-yellow-400">a-z</span> for Dutch pile, <span className="text-yellow-400">2-4</span> for post, or <span className="text-yellow-400">Enter</span> for new pile (1 only)
                     </span>
                 </div>
             )}

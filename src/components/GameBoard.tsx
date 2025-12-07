@@ -29,6 +29,7 @@ export function GameBoard() {
         handleKeyPress,
         startNextRound,
         setOnSound,
+        togglePause,
     } = useGameStore();
 
     // Handle keyboard input
@@ -39,6 +40,8 @@ export function GameBoard() {
             // Prevent default for game keys
             if (
                 e.key === 'Escape' ||
+                e.key === ' ' ||
+                e.key === 'Enter' ||
                 (e.key >= 'a' && e.key <= 'z') ||
                 (e.key >= '0' && e.key <= '4')
             ) {
@@ -102,6 +105,22 @@ export function GameBoard() {
 
     return (
         <div className="min-h-screen bg-gradient-to-b from-gray-900 to-gray-800 p-4">
+            {/* Pause overlay */}
+            {phase === 'paused' && (
+                <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
+                    <div className="bg-gray-900 rounded-xl p-8 text-center border border-gray-700">
+                        <h2 className="text-3xl font-bold text-yellow-400 mb-4">⏸️ PAUSED</h2>
+                        <p className="text-gray-300 mb-6">Press SPACE to resume</p>
+                        <button
+                            onClick={togglePause}
+                            className="px-6 py-3 bg-yellow-500 hover:bg-yellow-400 text-black font-bold rounded-lg transition-colors"
+                        >
+                            Resume Game
+                        </button>
+                    </div>
+                </div>
+            )}
+
             {/* Round end overlay */}
             {phase === 'roundEnd' && roundWinner && (
                 <RoundEndScreen
@@ -121,8 +140,16 @@ export function GameBoard() {
                     <h1 className="text-2xl font-bold text-white">
                         Dutch Blitz <span className="text-yellow-400">Typing</span>
                     </h1>
-                    <div className="text-gray-400">
-                        Round {currentRound} | Your Score: {scores[humanPlayer.id] || 0}
+                    <div className="flex items-center gap-4">
+                        <div className="text-gray-400">
+                            Round {currentRound} | Your Score: {scores[humanPlayer.id] || 0}
+                        </div>
+                        <button
+                            onClick={togglePause}
+                            className="px-3 py-1 bg-gray-700 hover:bg-gray-600 text-gray-300 text-sm rounded transition-colors"
+                        >
+                            ⏸️ Pause
+                        </button>
                     </div>
                 </div>
 
