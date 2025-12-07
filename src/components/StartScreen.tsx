@@ -9,9 +9,9 @@ interface StartScreenProps {
 }
 
 const difficultySettings: Record<Difficulty, { label: string; description: string }> = {
-    easy: { label: 'Easy', description: 'Relaxed pace - AI is 2x slower' },
-    normal: { label: 'Normal', description: 'Standard pace' },
-    hard: { label: 'Hard', description: 'Fast pace - AI is 2x faster' },
+    easy: { label: 'Easy', description: 'Very relaxed - AI is slow' },
+    normal: { label: 'Normal', description: 'Moderate pace' },
+    hard: { label: 'Hard', description: 'Fast pace - good luck!' },
 };
 
 export function StartScreen({ onStart }: StartScreenProps) {

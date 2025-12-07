@@ -218,7 +218,11 @@ export function playToDutchPile(
             color: card.color,
             isComplete: false,
         });
+        // Move to next letter, skipping 'i' (looks too much like lowercase L)
         nextDutchLetter = String.fromCharCode(nextDutchLetter.charCodeAt(0) + 1);
+        if (nextDutchLetter === 'i') {
+            nextDutchLetter = 'j';
+        }
     } else {
         // Playing to existing pile
         const dutchPile = dutchPiles[dutchPileIndex];

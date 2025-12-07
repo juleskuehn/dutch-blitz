@@ -114,15 +114,16 @@ export function CardBack({ small = false }: { small?: boolean }) {
 // Generate random but stable rotations for stack depth visualization
 const getStackRotation = (index: number, seed: number) => {
     const hash = (index * 7 + seed * 13) % 11;
-    return (hash - 5) * 0.8; // -4 to +4 degrees
+    return (hash - 5) * 1.5; // -7.5 to +7.5 degrees for messier look
 };
 
-// Stacked pile component for consistent depth visualization
-interface StackedPileProps {
+// Messy stacked pile component - shows randomly rotated cards underneath
+interface MessyStackedPileProps {
     count: number;
     seed: number;
     children: React.ReactNode;
     maxVisible?: number;
+    small?: boolean;
     badge?: {
         value: number | string;
         color: 'red' | 'blue' | 'green';
@@ -131,7 +132,7 @@ interface StackedPileProps {
     };
 }
 
-export function StackedPile({ count, seed, children, maxVisible = 5, badge }: StackedPileProps) {
+export function MessyStackedPile({ count, seed, children, maxVisible = 4, small = false, badge }: MessyStackedPileProps) {
     const stackCount = Math.min(count - 1, maxVisible);
     const badgeColors = {
         red: 'bg-red-600',
@@ -144,6 +145,7 @@ export function StackedPile({ count, seed, children, maxVisible = 5, badge }: St
     const badgeSize = badge?.position === 'bottom-right'
         ? 'w-5 h-5 text-xs'
         : 'w-6 h-6 text-sm';
+    const cardSize = small ? 'w-12 h-16' : 'w-16 h-24';
 
     return (
         <div className="relative">
@@ -151,14 +153,14 @@ export function StackedPile({ count, seed, children, maxVisible = 5, badge }: St
             {Array.from({ length: stackCount }).map((_, i) => (
                 <div
                     key={`stack-${i}`}
-                    className="absolute w-16 h-24 -z-10"
+                    className={`absolute ${cardSize} -z-10`}
                     style={{
                         transform: `rotate(${getStackRotation(i, seed)}deg)`,
                         bottom: `${-2 - i * 1}px`,
                         right: `${-2 - i * 1}px`,
                     }}
                 >
-                    <CardBack />
+                    <CardBack small={small} />
                 </div>
             ))}
             {children}
@@ -170,3 +172,6 @@ export function StackedPile({ count, seed, children, maxVisible = 5, badge }: St
         </div>
     );
 }
+
+// Alias for backward compatibility
+export const StackedPile = MessyStackedPile;

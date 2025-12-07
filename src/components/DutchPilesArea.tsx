@@ -1,7 +1,7 @@
 'use client';
 
 import { DutchPile as DutchPileType } from '@/types/game';
-import { Card, StackedPile } from './Card';
+import { Card, MessyStackedPile } from './Card';
 
 interface DutchPilesAreaProps {
     dutchPiles: DutchPileType[];
@@ -16,7 +16,10 @@ export function DutchPilesArea({
 }: DutchPilesAreaProps) {
     return (
         <div className="flex flex-col items-center gap-4 p-4">
-            <h3 className="text-lg font-bold text-gray-300">DUTCH PILES</h3>
+            {/* Only show label when no piles exist */}
+            {dutchPiles.length === 0 && (
+                <h3 className="text-lg font-bold text-gray-300">DUTCH PILES</h3>
+            )}
 
             {dutchPiles.length === 0 ? (
                 <div className="text-gray-500 italic">
@@ -43,13 +46,13 @@ export function DutchPilesArea({
                                     [{pile.letter.toUpperCase()}]
                                 </span>
 
-                                {/* Card stack visualization */}
-                                <StackedPile count={pile.cards.length} seed={index + 100}>
+                                {/* Card stack visualization with messy depth */}
+                                <MessyStackedPile count={pile.cards.length} seed={index + 100}>
                                     <Card
                                         card={topCard}
                                         selected={isSelected}
                                     />
-                                </StackedPile>
+                                </MessyStackedPile>
 
                                 {isComplete && (
                                     <span className="text-xs text-green-400 mt-1">✓ Complete</span>

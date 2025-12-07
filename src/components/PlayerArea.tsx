@@ -1,7 +1,7 @@
 'use client';
 
 import { PlayerPosition, PlayerState } from '@/types/game';
-import { Card, CardBack, StackedPile } from './Card';
+import { Card, CardBack, MessyStackedPile } from './Card';
 
 
 interface PlayerAreaProps {
@@ -65,7 +65,7 @@ export function PlayerArea({
                 </div>
 
                 {/* Blitz pile with count and depth */}
-                <StackedPile
+                <MessyStackedPile
                     count={player.blitzPile.length}
                     seed={player.id.charCodeAt(0)}
                     badge={{ value: player.blitzPile.length, color: 'red', position: 'bottom-right', counterRotate: isRotated }}
@@ -75,7 +75,7 @@ export function PlayerArea({
                     ) : (
                         <Card label="Empty" />
                     )}
-                </StackedPile>
+                </MessyStackedPile>
 
                 {/* Post piles */}
                 <div className={isVertical ? 'flex flex-col gap-1' : 'flex gap-1'}>
@@ -93,7 +93,7 @@ export function PlayerArea({
             {/* Blitz pile (with depth visualization) */}
             <div className="flex flex-col items-center">
                 <span className="text-xs text-gray-400 mb-1">BLITZ (1)</span>
-                <StackedPile
+                <MessyStackedPile
                     count={player.blitzPile.length}
                     seed={1}
                     badge={{ value: player.blitzPile.length, color: 'red' }}
@@ -104,32 +104,45 @@ export function PlayerArea({
                         onClick={() => handleClick('blitz', 0)}
                         label="Empty!"
                     />
-                </StackedPile>
+                </MessyStackedPile>
             </div>
 
             {/* Divider */}
             <div className="w-px h-24 bg-gray-600" />
 
-            {/* Post piles */}
+            {/* Post piles - fan out vertically to show stacking */}
             <div className="flex gap-2">
-                {postTopCards.map((card, i) => (
-                    <div key={i} className="flex flex-col items-center">
-                        <span className="text-xs text-gray-400 mb-1">POST ({i + 2})</span>
-                        <div className="relative">
-                            <Card
-                                card={card || undefined}
-                                selected={isSelected('post', i)}
-                                onClick={() => handleClick('post', i)}
-                                label="Empty"
-                            />
-                            {player.postPiles[i].length > 1 && (
-                                <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 text-xs text-gray-400">
-                                    +{player.postPiles[i].length - 1}
-                                </div>
-                            )}
+                {player.postPiles.map((pile, i) => {
+                    // Show up to 3 cards fanned out vertically
+                    const visibleCards = pile.slice(-3);
+                    return (
+                        <div key={i} className="flex flex-col items-center">
+                            <span className="text-xs text-gray-400 mb-1">POST ({i + 2})</span>
+                            {/* Fixed height container for 3 fanned cards: base card (96px) + 2 offsets (40px) = 136px */}
+                            <div className="relative h-36 w-16">
+                                {visibleCards.length === 0 ? (
+                                    <div className="absolute top-0">
+                                        <Card label="Empty" />
+                                    </div>
+                                ) : (
+                                    visibleCards.map((card, j) => (
+                                        <div
+                                            key={card.id}
+                                            className={`absolute ${j === visibleCards.length - 1 ? '' : 'opacity-70'}`}
+                                            style={{ top: `${j * 20}px` }}
+                                        >
+                                            <Card
+                                                card={card}
+                                                selected={j === visibleCards.length - 1 && isSelected('post', i)}
+                                                onClick={j === visibleCards.length - 1 ? () => handleClick('post', i) : undefined}
+                                            />
+                                        </div>
+                                    ))
+                                )}
+                            </div>
                         </div>
-                    </div>
-                ))}
+                    );
+                })}
             </div>
 
             {/* Divider */}
@@ -176,7 +189,7 @@ export function PlayerArea({
             {/* Hand (face down) */}
             <div className="flex flex-col items-center">
                 <span className="text-xs text-gray-400 mb-1">HAND</span>
-                <StackedPile
+                <MessyStackedPile
                     count={player.hand.length}
                     seed={99}
                     badge={player.hand.length > 0 ? { value: player.hand.length, color: 'blue' } : undefined}
@@ -186,7 +199,7 @@ export function PlayerArea({
                     ) : (
                         <Card label="Empty" />
                     )}
-                </StackedPile>
+                </MessyStackedPile>
             </div>
         </div>
     );

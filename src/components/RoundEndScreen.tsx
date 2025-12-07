@@ -9,6 +9,7 @@ interface RoundEndScreenProps {
     roundNumber: number;
     winnerId: string;
     onNextRound: () => void;
+    onQuit: () => void;
 }
 
 export function RoundEndScreen({
@@ -18,6 +19,7 @@ export function RoundEndScreen({
     roundNumber,
     winnerId,
     onNextRound,
+    onQuit,
 }: RoundEndScreenProps) {
     const winner = players.find(p => p.id === winnerId);
 
@@ -89,8 +91,8 @@ export function RoundEndScreen({
                                         </td>
                                         <td
                                             className={`px-4 py-3 text-center font-semibold ${(roundScore?.totalRoundScore || 0) >= 0
-                                                    ? 'text-green-400'
-                                                    : 'text-red-400'
+                                                ? 'text-green-400'
+                                                : 'text-red-400'
                                                 }`}
                                         >
                                             {(roundScore?.totalRoundScore || 0) >= 0 ? '+' : ''}
@@ -111,13 +113,21 @@ export function RoundEndScreen({
                     Blitz: -2 per card remaining | Dutch: +1 per card played
                 </div>
 
-                {/* Continue button */}
-                <button
-                    onClick={onNextRound}
-                    className="w-full py-3 bg-yellow-500 hover:bg-yellow-400 text-black font-bold rounded-lg transition-colors"
-                >
-                    Start Round {roundNumber + 1}
-                </button>
+                {/* Action buttons */}
+                <div className="flex gap-3">
+                    <button
+                        onClick={onQuit}
+                        className="flex-1 py-3 bg-gray-600 hover:bg-gray-500 text-white font-bold rounded-lg transition-colors"
+                    >
+                        Quit Game
+                    </button>
+                    <button
+                        onClick={onNextRound}
+                        className="flex-1 py-3 bg-yellow-500 hover:bg-yellow-400 text-black font-bold rounded-lg transition-colors"
+                    >
+                        Start Round {roundNumber + 1}
+                    </button>
+                </div>
             </div>
         </div>
     );

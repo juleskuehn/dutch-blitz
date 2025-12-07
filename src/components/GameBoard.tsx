@@ -14,9 +14,9 @@ import { TypingArea } from './TypingArea';
 type Difficulty = 'easy' | 'normal' | 'hard';
 
 const difficultyDelays: Record<Difficulty, { avg: number; stdDev: number }> = {
-    easy: { avg: 4000, stdDev: 1000 },
-    normal: { avg: 2000, stdDev: 500 },
-    hard: { avg: 1000, stdDev: 250 },
+    easy: { avg: 6000, stdDev: 1500 },
+    normal: { avg: 4000, stdDev: 1000 },
+    hard: { avg: 2000, stdDev: 500 },
 };
 
 export function GameBoard() {
@@ -172,6 +172,7 @@ export function GameBoard() {
                     roundNumber={currentRound}
                     winnerId={roundWinner}
                     onNextRound={startNextRound}
+                    onQuit={handleQuitGame}
                 />
             )}
 

@@ -114,10 +114,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
                 return;
             }
             if (state.phase === 'playing') {
-                // If typing or has selection, cancel those first
+                // If typing or has selection, cancel/clear those first
                 if (state.currentInput || state.selectedSource || state.inputMode === 'typing') {
                     set({
-                        currentInput: '',
+                        currentInput: '', // Clear ALL typed input
                         inputMode: 'idle',
                         selectedSource: null,
                     });
@@ -135,53 +135,55 @@ export const useGameStore = create<GameStore>((set, get) => ({
         const humanPlayer = state.players.find(p => p.isHuman);
         if (!humanPlayer) return;
 
-        // Handle source selection and target selection
-        if (state.inputMode === 'idle' || state.inputMode === 'selectingSource' || state.inputMode === 'selectingTarget') {
-            // Number keys 0-4 select source piles (or play to post if source already selected)
-            if (key >= '0' && key <= '4') {
-                const num = parseInt(key);
-                let pile: PileType;
-                let index = 0;
+        // Number keys 0-4 ALWAYS select source piles (interrupts typing)
+        if (key >= '0' && key <= '4') {
+            const num = parseInt(key);
+            let pile: PileType;
+            let index = 0;
 
-                if (num === 0) {
-                    pile = 'wood';
-                    if (humanPlayer.woodPile.length === 0) {
-                        state.onSound?.('invalidMove');
-                        return;
-                    }
-                } else if (num === 1) {
-                    pile = 'blitz';
-                    if (humanPlayer.blitzPile.length === 0) {
-                        state.onSound?.('invalidMove');
-                        return;
-                    }
-                } else {
-                    pile = 'post';
-                    index = num - 2; // 2,3,4 -> 0,1,2
-                    if (humanPlayer.postPiles[index].length === 0) {
-                        state.onSound?.('invalidMove');
-                        return;
-                    }
-                }
-
-                // If already have a source selected and pressing a post number,
-                // try to play to that post pile
-                if (state.selectedSource && num >= 2 && num <= 4) {
-                    const targetPostIndex = num - 2;
-                    get().playToTarget('post', targetPostIndex);
+            if (num === 0) {
+                pile = 'wood';
+                if (humanPlayer.woodPile.length === 0) {
+                    state.onSound?.('invalidMove');
                     return;
                 }
+            } else if (num === 1) {
+                pile = 'blitz';
+                if (humanPlayer.blitzPile.length === 0) {
+                    state.onSound?.('invalidMove');
+                    return;
+                }
+            } else {
+                pile = 'post';
+                index = num - 2; // 2,3,4 -> 0,1,2
+                if (humanPlayer.postPiles[index].length === 0) {
+                    state.onSound?.('invalidMove');
+                    return;
+                }
+            }
 
-                set({
-                    selectedSource: { pile, index },
-                    inputMode: 'selectingTarget',
-                });
-                state.onSound?.('select');
+            // If already have a source selected and pressing a post number,
+            // try to play to that post pile
+            if (state.selectedSource && num >= 2 && num <= 4) {
+                const targetPostIndex = num - 2;
+                get().playToTarget('post', targetPostIndex);
                 return;
             }
 
+            // Clear any typing state and select the pile
+            set({
+                selectedSource: { pile, index },
+                inputMode: 'selectingTarget',
+                currentInput: '', // Clear typing when selecting pile
+            });
+            state.onSound?.('select');
+            return;
+        }
+
+        // Handle source selection and target selection
+        if (state.inputMode === 'selectingTarget' && state.selectedSource) {
             // Letter keys a-z play to Dutch piles (when source is selected)
-            if (state.selectedSource && key.length === 1 && key >= 'a' && key <= 'z') {
+            if (key.length === 1 && key >= 'a' && key <= 'z') {
                 const dutchIndex = state.dutchPiles.findIndex(p => p.letter === key);
 
                 // If pile exists with this letter, play to it
@@ -191,7 +193,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
             }
 
             // Enter key starts a new Dutch pile when a "1" card is selected
-            if (state.selectedSource && key === 'Enter') {
+            if (key === 'Enter') {
                 // Try to start a new pile (will only work if selected card is a 1)
                 get().playToTarget('dutch', -1);
                 return;
