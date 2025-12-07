@@ -14,16 +14,20 @@ import { TypingArea } from './TypingArea';
 type Difficulty = 'easy' | 'normal' | 'hard';
 
 const difficultyDelays: Record<Difficulty, { avg: number; stdDev: number }> = {
-    easy: { avg: 6000, stdDev: 1500 },
-    normal: { avg: 4000, stdDev: 1000 },
-    hard: { avg: 2000, stdDev: 500 },
+    easy: { avg: 9000, stdDev: 2000 },
+    normal: { avg: 6000, stdDev: 1500 },
+    hard: { avg: 4000, stdDev: 1000 },
 };
+
+const STUCK_TIMEOUT_MS = 30000; // 30 seconds
 
 export function GameBoard() {
     const [gameStarted, setGameStarted] = useState(false);
     const [showControls, setShowControls] = useState(true);
     const [currentDifficulty, setCurrentDifficulty] = useState<Difficulty>('easy');
     const [hintedPiles, setHintedPiles] = useState<Set<string>>(new Set());
+    const [currentTime, setCurrentTime] = useState(() => Date.now());
+    const [dismissedAtMoveTime, setDismissedAtMoveTime] = useState<number | null>(null);
     const lastBoardStateRef = useRef<string>('');
     const hintTimerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -38,13 +42,44 @@ export function GameBoard() {
         currentRound,
         scores,
         roundWinner,
+        lastMoveTime,
         initialize,
         handleKeyPress,
         startNextRound,
         setOnSound,
         togglePause,
         stopAI,
+        shuffleHands,
     } = useGameStore();
+
+    // Set up interval to update current time for stuck detection
+    useEffect(() => {
+        if (phase !== 'playing') return;
+
+        const interval = setInterval(() => {
+            setCurrentTime(Date.now());
+        }, 1000);
+        return () => clearInterval(interval);
+    }, [phase]);
+
+    // Calculate if we should show stuck popup
+    // Show if: playing, timeout exceeded, and not dismissed for this particular lastMoveTime
+    const timeSinceLastMove = currentTime - lastMoveTime;
+    const stuckPopupDismissed = dismissedAtMoveTime === lastMoveTime;
+    const showStuckPopup = phase === 'playing' && 
+        timeSinceLastMove >= STUCK_TIMEOUT_MS && 
+        !stuckPopupDismissed;
+
+    // Handle shuffle from stuck popup
+    const handleShuffleHands = () => {
+        shuffleHands();
+        setDismissedAtMoveTime(lastMoveTime);
+    };
+
+    // Handle dismiss stuck popup
+    const handleDismissStuck = () => {
+        setDismissedAtMoveTime(lastMoveTime);
+    };
 
     // Handle keyboard input
     const onKeyDown = useCallback(
@@ -211,13 +246,13 @@ export function GameBoard() {
         <div className="min-h-screen bg-gradient-to-b from-gray-900 to-gray-800 p-4">
             {/* Fixed notification for selected pile - outside normal flow */}
             {selectedSource !== null && (
-                <div className="fixed top-2 left-1/2 -translate-x-1/2 z-40 bg-gray-800 border border-gray-600 text-white px-4 py-2 rounded-lg shadow-lg flex items-center gap-3">
-                    <span className="text-green-400 font-semibold">
-                        ✓ Selected: {selectedSource.pile.toUpperCase()}
-                        {selectedSource.pile === 'post' ? ` #${selectedSource.index + 1}` : ''}
+                <div className="fixed top-1 left-1/2 -translate-x-1/2 z-40 bg-gray-800/90 border border-gray-700 text-white px-3 py-1 rounded text-sm flex items-center gap-2">
+                    <span className="text-green-400">
+                        {selectedSource.pile.toUpperCase()}
+                        {selectedSource.pile === 'post' ? `${selectedSource.index + 1}` : ''}
                     </span>
-                    <span className="text-gray-400 text-sm">
-                        → <span className="text-yellow-400">a-z</span> Dutch, <span className="text-yellow-400">2-4</span> post, <span className="text-yellow-400">ESC</span> cancel
+                    <span className="text-gray-500 text-xs">
+                        <span className="text-yellow-400">a-z</span> Dutch · <span className="text-yellow-400">2-4</span> post · <span className="text-yellow-400">ESC</span> cancel
                     </span>
                     {(() => {
                         const { pile, index } = selectedSource;
@@ -230,8 +265,8 @@ export function GameBoard() {
                             card = humanPlayer.postPiles[index][humanPlayer.postPiles[index].length - 1];
                         }
                         return card?.number === 1 ? (
-                            <span className="bg-yellow-500 text-black px-2 py-0.5 rounded font-semibold text-sm">
-                                Press <span className="font-mono font-bold">Enter</span> for new Dutch pile
+                            <span className="bg-yellow-500/80 text-black px-1.5 py-0.5 rounded text-xs">
+                                <span className="font-mono">Enter</span> = new pile
                             </span>
                         ) : null;
                     })()}
@@ -258,6 +293,29 @@ export function GameBoard() {
                                 Quit Game
                             </button>
                         </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Stuck popup - shows when no moves made for 30 seconds */}
+            {showStuckPopup && phase === 'playing' && (
+                <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-orange-900/95 border border-orange-600 rounded-lg p-4 shadow-lg max-w-sm">
+                    <p className="text-orange-200 text-sm mb-3">
+                        🤔 It looks like everyone is stuck!
+                    </p>
+                    <div className="flex gap-2 justify-center">
+                        <button
+                            onClick={handleShuffleHands}
+                            className="px-4 py-2 bg-orange-500 hover:bg-orange-400 text-black font-semibold rounded transition-colors text-sm"
+                        >
+                            Shuffle hand cards
+                        </button>
+                        <button
+                            onClick={handleDismissStuck}
+                            className="px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded transition-colors text-sm"
+                        >
+                            Dismiss
+                        </button>
                     </div>
                 </div>
             )}
@@ -349,19 +407,11 @@ export function GameBoard() {
 
                     {/* Controls help - hideable */}
                     <div className="flex justify-center">
-                        <div className="flex flex-col items-center gap-1">
-                            <button
-                                onClick={() => setShowControls(!showControls)}
-                                className="text-xs text-gray-500 hover:text-gray-400 transition-colors"
-                            >
-                                {showControls ? '▼ Hide Controls' : '▶ Show Controls'}
-                            </button>
-                            {showControls && (
-                                <ControlsHelp
-                                    inputMode={inputMode}
-                                />
-                            )}
-                        </div>
+                        <ControlsHelp
+                            inputMode={inputMode}
+                            showControls={showControls}
+                            onToggleControls={() => setShowControls(!showControls)}
+                        />
                     </div>
                 </div>
             </div>

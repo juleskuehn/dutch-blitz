@@ -15,6 +15,7 @@ import {
     movePostToPost,
     playToDutchPile,
     playToPostPile,
+    shuffleAllHands,
     startNewRound,
 } from './gameLogic';
 import { getAIDelay } from './utils';
@@ -35,6 +36,7 @@ interface GameStore extends GameState {
     checkWinner: () => boolean;
     startNextRound: () => void;
     togglePause: () => void;
+    shuffleHands: () => void;
 
     // AI
     runAI: () => void;
@@ -46,6 +48,7 @@ interface GameStore extends GameState {
 
     // Internal
     aiIntervals: NodeJS.Timeout[];
+    lastMoveTime: number;
     addAction: (action: Omit<GameAction, 'timestamp'>) => void;
 }
 
@@ -71,6 +74,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     },
     aiIntervals: [],
     onSound: null,
+    lastMoveTime: Date.now(),
 
     setOnSound: (callback) => set({ onSound: callback }),
 
@@ -81,6 +85,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         };
         set((state) => ({
             actionHistory: [...state.actionHistory, fullAction],
+            lastMoveTime: Date.now(), // Update last move time on every action
         }));
     },
 
@@ -90,6 +95,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
             ...state,
             currentWord: getRandomWord(),
             aiIntervals: [],
+            lastMoveTime: Date.now(),
             aiDifficulty: {
                 averageDelay: avgDelay,
                 delayStdDev: stdDevDelay,
@@ -378,6 +384,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
         }
     },
 
+    shuffleHands: () => {
+        const state = get();
+        const newState = shuffleAllHands(state);
+        set({
+            ...newState,
+            lastMoveTime: Date.now(), // Reset timer after shuffle
+        });
+        state.onSound?.('flip');
+    },
+
     runAI: () => {
         const state = get();
         const aiPlayers = state.players.filter(p => p.isAI);
@@ -390,10 +406,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
                 const moves = getValidMoves(currentState, aiPlayer.id);
 
-                // Randomly decide to flip or play a move
-                const shouldFlip = moves.length === 0 || Math.random() < 0.3;
-
-                if (shouldFlip) {
+                // Always play a move if available (stacking is good!)
+                // Only flip if no moves available
+                if (moves.length === 0) {
                     // Flip cards
                     const newState = flipToWood(currentState, aiPlayer.id);
                     if (newState) {

@@ -1,6 +1,7 @@
 'use client';
 
 import { PlayerPosition, PlayerState } from '@/types/game';
+import { useEffect, useRef, useState } from 'react';
 import { Card, CardBack, MessyStackedPile } from './Card';
 
 
@@ -55,6 +56,27 @@ export function PlayerArea({
         }
     };
 
+    // Track blitz pile changes for animation (opponents only)
+    const [blitzAnimating, setBlitzAnimating] = useState(false);
+    const prevBlitzCountRef = useRef(player.blitzPile.length);
+    
+    useEffect(() => {
+        if (!isCurrentPlayer && player.blitzPile.length < prevBlitzCountRef.current) {
+            // Card was removed from blitz pile - animate!
+            const startTimeout = setTimeout(() => setBlitzAnimating(true), 0);
+            const clearTimeout_ = setTimeout(() => setBlitzAnimating(false), 800);
+            prevBlitzCountRef.current = player.blitzPile.length;
+            return () => {
+                clearTimeout(startTimeout);
+                clearTimeout(clearTimeout_);
+            };
+        }
+        prevBlitzCountRef.current = player.blitzPile.length;
+    }, [player.blitzPile.length, isCurrentPlayer]);
+
+    // Get visible wood pile cards for opponents (last 3)
+    const opponentWoodVisible = player.woodPile.slice(-3);
+
     // For opponent areas (use CSS zoom for scaling, fix badge rotation)
     if (!isCurrentPlayer) {
         const rotationClass = isRotated ? 'rotate-180' : '';
@@ -72,18 +94,29 @@ export function PlayerArea({
                     {player.name}
                 </div>
 
-                {/* Blitz pile with count and depth */}
-                <MessyStackedPile
-                    count={player.blitzPile.length}
-                    seed={player.id.charCodeAt(0)}
-                    badge={{ value: player.blitzPile.length, color: 'red', position: 'bottom-right', counterRotate: isRotated }}
-                >
-                    {blitzTopCard ? (
-                        <Card card={blitzTopCard} />
-                    ) : (
-                        <Card label="Empty" />
+                {/* Blitz pile with count, depth, and animation */}
+                <div className="relative">
+                    {/* Glow animation when card is removed from blitz */}
+                    {blitzAnimating && (
+                        <div
+                            className="absolute inset-0 -m-1 rounded-lg bg-green-400/50 pointer-events-none z-10"
+                            style={{
+                                animation: 'fadeOut 800ms ease-out forwards'
+                            }}
+                        />
                     )}
-                </MessyStackedPile>
+                    <MessyStackedPile
+                        count={player.blitzPile.length}
+                        seed={player.id.charCodeAt(0)}
+                        badge={{ value: player.blitzPile.length, color: 'red', position: 'top-left', counterRotate: isRotated }}
+                    >
+                        {blitzTopCard ? (
+                            <Card card={blitzTopCard} />
+                        ) : (
+                            <Card label="Empty" />
+                        )}
+                    </MessyStackedPile>
+                </div>
 
                 {/* Post piles */}
                 <div className={isVertical ? 'flex flex-col gap-1' : 'flex gap-1'}>
@@ -91,13 +124,32 @@ export function PlayerArea({
                         <Card key={i} card={card || undefined} label={`P${i + 1}`} />
                     ))}
                 </div>
+
+                {/* Wood pile - fanned display */}
+                <div className="relative w-16 h-16">
+                    {opponentWoodVisible.length === 0 ? (
+                        <div className="absolute left-0 top-0 opacity-50">
+                            <Card label="W" />
+                        </div>
+                    ) : (
+                        opponentWoodVisible.map((card, i) => (
+                            <div
+                                key={card.id}
+                                className={`absolute ${i === opponentWoodVisible.length - 1 ? '' : 'opacity-60'}`}
+                                style={{ left: `${i * 8}px`, top: `${i * 4}px` }}
+                            >
+                                <Card card={card} />
+                            </div>
+                        ))
+                    )}
+                </div>
             </div>
         );
     }
 
     // Main player area (bottom of screen)
     return (
-        <div className="flex items-center gap-4 p-4 bg-gray-800/70 rounded-xl">
+        <div className="flex items-start gap-4 p-4 bg-gray-800/70 rounded-xl">
             {/* Blitz pile (with depth visualization) */}
             <div className="flex flex-col items-center">
                 <span className="text-xs text-gray-400 mb-1">BLITZ (1)</span>
@@ -117,10 +169,10 @@ export function PlayerArea({
             </div>
 
             {/* Divider */}
-            <div className="w-px h-24 bg-gray-600" />
+            <div className="w-px h-32 bg-gray-600" />
 
             {/* Post piles - fan out vertically to show stacking */}
-            <div className="flex gap-2">
+            <div className="flex gap-2 items-start">
                 {player.postPiles.map((pile, i) => {
                     // Show up to 3 cards fanned out vertically
                     const visibleCards = pile.slice(-3);
@@ -156,7 +208,7 @@ export function PlayerArea({
             </div>
 
             {/* Divider */}
-            <div className="w-px h-24 bg-gray-600" />
+            <div className="w-px h-32 bg-gray-600" />
 
             {/* Typing area - centered between post and wood */}
             {typingArea && (
@@ -164,7 +216,7 @@ export function PlayerArea({
                     <div className="flex flex-col items-center">
                         {typingArea}
                     </div>
-                    <div className="w-px h-24 bg-gray-600" />
+                    <div className="w-px h-32 bg-gray-600" />
                 </>
             )}
 

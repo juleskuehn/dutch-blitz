@@ -39,7 +39,7 @@ function usePoofAnimation(dutchPiles: DutchPileType[]) {
             // Clear animation after it completes
             const clearTimeout_ = setTimeout(() => {
                 setPoofingPiles(new Set());
-            }, 400);
+            }, 800);
             return () => {
                 clearTimeout(startTimeout);
                 clearTimeout(clearTimeout_);
@@ -93,11 +93,11 @@ export function DutchPilesArea({
                                 <div className="relative">
                                     {/* Subtle glow animation */}
                                     {isPoofing && (
-                                        <div 
-                                            className="absolute inset-0 -m-1 rounded-lg bg-yellow-400/30 pointer-events-none z-10"
-                                            style={{ 
-                                                animation: 'fadeOut 400ms ease-out forwards'
-                                            }} 
+                                        <div
+                                            className="absolute inset-0 -m-1 rounded-lg bg-yellow-400/40 pointer-events-none z-10"
+                                            style={{
+                                                animation: 'fadeOut 800ms ease-out forwards'
+                                            }}
                                         />
                                     )}
                                     <MessyStackedPile count={pile.cards.length} seed={index + 100}>

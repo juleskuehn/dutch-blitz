@@ -136,7 +136,7 @@ interface MessyStackedPileProps {
     badge?: {
         value: number | string;
         color: 'red' | 'blue' | 'green';
-        position?: 'top-right' | 'bottom-right';
+        position?: 'top-right' | 'top-left' | 'bottom-right';
         counterRotate?: boolean;
     };
 }
@@ -150,7 +150,9 @@ export function MessyStackedPile({ count, seed, children, maxVisible = 4, small 
     };
     const badgePosition = badge?.position === 'bottom-right'
         ? '-bottom-1 -right-1'
-        : '-top-2 -right-2';
+        : badge?.position === 'top-left'
+            ? '-top-2 -left-2'
+            : '-top-2 -right-2';
     const badgeSize = badge?.position === 'bottom-right'
         ? 'w-5 h-5 text-xs'
         : 'w-6 h-6 text-sm';

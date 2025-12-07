@@ -591,3 +591,23 @@ export function getValidMoves(state: GameState, playerId: string): ValidMove[] {
 
     return moves;
 }
+
+// Shuffle all players' hand and wood pile cards (used when everyone is stuck)
+export function shuffleAllHands(state: GameState): GameState {
+    const newPlayers = state.players.map(player => {
+        // Combine hand and wood pile, shuffle them, redistribute
+        const allHandCards = [...player.hand, ...player.woodPile];
+        const shuffledCards = shuffleDeck(allHandCards);
+
+        return {
+            ...player,
+            hand: shuffledCards,
+            woodPile: [],
+        };
+    });
+
+    return {
+        ...state,
+        players: newPlayers,
+    };
+}
