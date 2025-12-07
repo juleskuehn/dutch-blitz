@@ -4,15 +4,16 @@ interface TypingAreaProps {
     currentWord: string | null;
     currentInput: string;
     isActive: boolean;
+    blitzMode?: boolean; // True when player needs to type BLITZ to win
 }
 
-export function TypingArea({ currentWord, currentInput, isActive }: TypingAreaProps) {
+export function TypingArea({ currentWord, currentInput, isActive, blitzMode = false }: TypingAreaProps) {
     if (!currentWord) return null;
 
     return (
-        <div className="flex flex-col items-center gap-2 p-4 bg-gray-800/50 rounded-lg">
-            <div className="text-xs text-gray-400 uppercase tracking-wider">
-                Type to flip cards to wood pile
+        <div className={`flex flex-col items-center gap-2 p-4 rounded-lg ${blitzMode ? 'bg-purple-900/70 border-2 border-purple-400' : 'bg-gray-800/50'}`}>
+            <div className={`text-xs uppercase tracking-wider ${blitzMode ? 'text-purple-300 font-bold' : 'text-gray-400'}`}>
+                {blitzMode ? '🎉 TYPE TO END THE ROUND! 🎉' : 'Type to flip cards to wood pile'}
             </div>
 
             <div className="flex gap-1">
@@ -23,20 +24,20 @@ export function TypingArea({ currentWord, currentInput, isActive }: TypingAreaPr
                     const isIncorrect = isTyped && !isCorrect;
                     const isCursor = i === currentInput.length;
 
-                    let bgColor = 'bg-gray-700';
-                    let textColor = 'text-gray-400';
+                    let bgColor = blitzMode ? 'bg-purple-800' : 'bg-gray-700';
+                    let textColor = blitzMode ? 'text-purple-300' : 'text-gray-400';
                     let borderColor = 'border-transparent';
 
                     if (isCorrect) {
-                        bgColor = 'bg-green-600';
+                        bgColor = blitzMode ? 'bg-purple-500' : 'bg-green-600';
                         textColor = 'text-white';
                     } else if (isIncorrect) {
                         bgColor = 'bg-red-600';
                         textColor = 'text-white';
                     } else if (isCursor && isActive) {
-                        bgColor = 'bg-gray-600';
+                        bgColor = blitzMode ? 'bg-purple-700' : 'bg-gray-600';
                         textColor = 'text-white';
-                        borderColor = 'border-yellow-400';
+                        borderColor = blitzMode ? 'border-purple-300' : 'border-yellow-400';
                     }
 
                     return (

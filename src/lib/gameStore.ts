@@ -10,7 +10,10 @@ import {
     checkRoundWinner,
     endRound,
     flipToWood,
+    getBlitzTopCard,
+    getPostTopCard,
     getValidMoves,
+    getWoodTopCard,
     initializeGame,
     movePostToPost,
     playToDutchPile,
@@ -46,6 +49,10 @@ interface GameStore extends GameState {
     onSound: ((sound: SoundType) => void) | null;
     setOnSound: (callback: (sound: SoundType) => void) => void;
 
+    // Collision callback (when opponent took your spot)
+    onCollision: (() => void) | null;
+    setOnCollision: (callback: () => void) => void;
+
     // Internal
     aiIntervals: NodeJS.Timeout[];
     lastMoveTime: number;
@@ -74,9 +81,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
     },
     aiIntervals: [],
     onSound: null,
+    onCollision: null,
     lastMoveTime: Date.now(),
 
     setOnSound: (callback) => set({ onSound: callback }),
+    setOnCollision: (callback) => set({ onCollision: callback }),
 
     addAction: (action) => {
         const fullAction: GameAction = {
@@ -228,20 +237,36 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
                 // Check if word is complete
                 if (state.currentWord && checkWord(newInput, state.currentWord)) {
-                    // Flip cards to wood pile
-                    const newState = flipToWood(get(), humanPlayer.id);
-                    if (newState) {
+                    // Check if this is the BLITZ word (player winning)
+                    if (state.currentWord.toUpperCase() === 'BLITZ' && humanPlayer.blitzPile.length === 0) {
+                        // Player wins by typing BLITZ!
                         set({
-                            ...newState,
                             currentInput: '',
-                            currentWord: getRandomWord(),
                             inputMode: 'idle',
                         });
-                        state.onSound?.('flip');
+                        state.onSound?.('blitz');
                         get().addAction({
-                            type: 'flipToWood',
+                            type: 'blitz',
                             playerId: humanPlayer.id,
                         });
+                        // Trigger win check
+                        get().checkWinner();
+                    } else {
+                        // Normal flip to wood pile
+                        const newState = flipToWood(get(), humanPlayer.id);
+                        if (newState) {
+                            set({
+                                ...newState,
+                                currentInput: '',
+                                currentWord: getRandomWord(),
+                                inputMode: 'idle',
+                            });
+                            state.onSound?.('flip');
+                            get().addAction({
+                                type: 'flipToWood',
+                                playerId: humanPlayer.id,
+                            });
+                        }
                     }
                 }
             }
@@ -264,6 +289,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
         const { pile: sourcePile, index: sourceIndex } = state.selectedSource;
         let newState: GameState | null = null;
         let actionType: ActionType = 'playToDutch';
+
+        // Get the card the player is trying to play
+        let selectedCard = null;
+        if (sourcePile === 'blitz') {
+            selectedCard = getBlitzTopCard(humanPlayer);
+        } else if (sourcePile === 'post') {
+            selectedCard = getPostTopCard(humanPlayer, sourceIndex);
+        } else if (sourcePile === 'wood') {
+            selectedCard = getWoodTopCard(humanPlayer);
+        }
 
         if (targetType === 'dutch') {
             if (sourcePile === 'blitz' || sourcePile === 'post' || sourcePile === 'wood') {
@@ -288,10 +323,17 @@ export const useGameStore = create<GameStore>((set, get) => ({
         }
 
         if (newState) {
+            // Check if blitz pile just became empty - switch to BLITZ word
+            const updatedPlayer = newState.players.find(p => p.id === humanPlayer.id);
+            const blitzJustEmptied = humanPlayer.blitzPile.length > 0 && updatedPlayer?.blitzPile.length === 0;
+
             set({
                 ...newState,
                 selectedSource: null,
                 inputMode: 'idle',
+                // If blitz pile just emptied, set word to BLITZ
+                currentWord: blitzJustEmptied ? 'BLITZ' : state.currentWord,
+                currentInput: blitzJustEmptied ? '' : state.currentInput,
             });
 
             // Check if a dutch pile was completed
@@ -313,9 +355,31 @@ export const useGameStore = create<GameStore>((set, get) => ({
                 targetIndex,
             });
 
-            // Check for winner
-            get().checkWinner();
+            // Don't check for winner automatically - player must type BLITZ
+            // But still check if blitz pile was already empty (shouldn't happen but safety)
+            if (!blitzJustEmptied) {
+                get().checkWinner();
+            }
         } else {
+            // Check if this was a collision (opponent took your spot on Dutch pile)
+            // Collision = trying to play to Dutch pile, the pile exists, and top card has same number as our card
+            if (targetType === 'dutch' && targetIndex >= 0 && selectedCard) {
+                const targetPile = state.dutchPiles[targetIndex];
+                if (targetPile && targetPile.cards.length > 0) {
+                    const topCard = targetPile.cards[targetPile.cards.length - 1];
+                    if (topCard.number === selectedCard.number) {
+                        // Collision! Someone took your spot
+                        state.onSound?.('collision');
+                        get().onCollision?.();
+                        set({
+                            selectedSource: null,
+                            inputMode: 'idle',
+                        });
+                        return;
+                    }
+                }
+            }
+
             state.onSound?.('invalidMove');
             set({
                 selectedSource: null,
@@ -366,6 +430,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         set({
             ...newState,
             currentWord: getRandomWord(),
+            lastMoveTime: Date.now(), // Reset timer for new round
         });
         // Restart AI
         setTimeout(() => get().runAI(), 100);
@@ -378,8 +443,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
             get().stopAI();
             set({ phase: 'paused' });
         } else if (state.phase === 'paused') {
-            // Resume the game
-            set({ phase: 'playing' });
+            // Resume the game - reset lastMoveTime to avoid stuck popup
+            set({ phase: 'playing', lastMoveTime: Date.now() });
             get().runAI();
         }
     },
@@ -468,15 +533,24 @@ export const useGameStore = create<GameStore>((set, get) => ({
                 }
 
                 // Schedule next action with random delay
-                const delay = getAIDelay(
-                    currentState.aiDifficulty.averageDelay,
-                    currentState.aiDifficulty.delayStdDev
-                );
+                // Use shorter delay for flips (no moves) so wood piles update faster
+                const baseDelay = moves.length === 0
+                    ? currentState.aiDifficulty.averageDelay * 0.4  // Flip faster
+                    : currentState.aiDifficulty.averageDelay;
+                const delay = getAIDelay(baseDelay, currentState.aiDifficulty.delayStdDev * 0.5);
 
                 const timeout = setTimeout(runAITurn, delay);
-                set((s) => ({
-                    aiIntervals: [...s.aiIntervals, timeout],
-                }));
+                // Replace the interval for this AI player, don't accumulate
+                set((s) => {
+                    // Find and clear old timeout for this player slot
+                    const playerIndex = aiPlayers.findIndex(p => p.id === aiPlayer.id);
+                    const newIntervals = [...s.aiIntervals];
+                    if (newIntervals[playerIndex]) {
+                        clearTimeout(newIntervals[playerIndex]);
+                    }
+                    newIntervals[playerIndex] = timeout;
+                    return { aiIntervals: newIntervals };
+                });
             };
 
             // Start with initial delay

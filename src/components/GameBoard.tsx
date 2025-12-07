@@ -14,9 +14,9 @@ import { TypingArea } from './TypingArea';
 type Difficulty = 'easy' | 'normal' | 'hard';
 
 const difficultyDelays: Record<Difficulty, { avg: number; stdDev: number }> = {
-    easy: { avg: 9000, stdDev: 2000 },
-    normal: { avg: 6000, stdDev: 1500 },
-    hard: { avg: 4000, stdDev: 1000 },
+    easy: { avg: 12000, stdDev: 2500 },
+    normal: { avg: 9000, stdDev: 2000 },
+    hard: { avg: 6000, stdDev: 1500 },
 };
 
 const STUCK_TIMEOUT_MS = 30000; // 30 seconds
@@ -28,6 +28,7 @@ export function GameBoard() {
     const [hintedPiles, setHintedPiles] = useState<Set<string>>(new Set());
     const [currentTime, setCurrentTime] = useState(() => Date.now());
     const [dismissedAtMoveTime, setDismissedAtMoveTime] = useState<number | null>(null);
+    const [collisionFlash, setCollisionFlash] = useState(false);
     const lastBoardStateRef = useRef<string>('');
     const hintTimerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -47,6 +48,7 @@ export function GameBoard() {
         handleKeyPress,
         startNextRound,
         setOnSound,
+        setOnCollision,
         togglePause,
         stopAI,
         shuffleHands,
@@ -66,8 +68,8 @@ export function GameBoard() {
     // Show if: playing, timeout exceeded, and not dismissed for this particular lastMoveTime
     const timeSinceLastMove = currentTime - lastMoveTime;
     const stuckPopupDismissed = dismissedAtMoveTime === lastMoveTime;
-    const showStuckPopup = phase === 'playing' && 
-        timeSinceLastMove >= STUCK_TIMEOUT_MS && 
+    const showStuckPopup = phase === 'playing' &&
+        timeSinceLastMove >= STUCK_TIMEOUT_MS &&
         !stuckPopupDismissed;
 
     // Handle shuffle from stuck popup
@@ -80,6 +82,12 @@ export function GameBoard() {
     const handleDismissStuck = () => {
         setDismissedAtMoveTime(lastMoveTime);
     };
+
+    // Handle collision (opponent took your spot)
+    const handleCollision = useCallback(() => {
+        setCollisionFlash(true);
+        setTimeout(() => setCollisionFlash(false), 300);
+    }, []);
 
     // Handle keyboard input
     const onKeyDown = useCallback(
@@ -115,6 +123,7 @@ export function GameBoard() {
     // Start game handler
     const handleStartGame = (playerName: string, difficulty: Difficulty) => {
         setOnSound((sound) => soundManager.play(sound));
+        setOnCollision(handleCollision);
         initialize(playerName, difficultyDelays[difficulty].avg, difficultyDelays[difficulty].stdDev);
         setCurrentDifficulty(difficulty);
         setGameStarted(true);
@@ -169,7 +178,7 @@ export function GameBoard() {
         });
     }, [players, dutchPiles]);
 
-    // Hint timer effect - show hints after 4 seconds of no action on easy mode
+    // Hint timer effect - show hints after 4 seconds of no action on easy/normal mode
     useEffect(() => {
         // Clear existing timer
         if (hintTimerRef.current) {
@@ -177,8 +186,8 @@ export function GameBoard() {
             hintTimerRef.current = null;
         }
 
-        // Only show hints on easy mode during playing phase
-        if (currentDifficulty !== 'easy' || phase !== 'playing' || availableMoves.size === 0) {
+        // Only show hints on easy/normal mode during playing phase
+        if (currentDifficulty === 'hard' || phase !== 'playing' || availableMoves.size === 0) {
             // Use a microtask to avoid synchronous setState in effect
             const timeoutId = setTimeout(() => setHintedPiles(new Set()), 0);
             return () => clearTimeout(timeoutId);
@@ -244,6 +253,11 @@ export function GameBoard() {
 
     return (
         <div className="min-h-screen bg-gradient-to-b from-gray-900 to-gray-800 p-4">
+            {/* Collision flash overlay */}
+            {collisionFlash && (
+                <div className="fixed inset-0 bg-red-500/30 pointer-events-none z-50 animate-pulse" />
+            )}
+
             {/* Fixed notification for selected pile - outside normal flow */}
             {selectedSource !== null && (
                 <div className="fixed top-1 left-1/2 -translate-x-1/2 z-40 bg-gray-800/90 border border-gray-700 text-white px-3 py-1 rounded text-sm flex items-center gap-2">
@@ -397,6 +411,7 @@ export function GameBoard() {
                                     currentWord={currentWord}
                                     currentInput={currentInput}
                                     isActive={inputMode === 'typing'}
+                                    blitzMode={humanPlayer.blitzPile.length === 0}
                                 />
                             }
                             onSelectSource={() => {

@@ -59,7 +59,7 @@ export function PlayerArea({
     // Track blitz pile changes for animation (opponents only)
     const [blitzAnimating, setBlitzAnimating] = useState(false);
     const prevBlitzCountRef = useRef(player.blitzPile.length);
-    
+
     useEffect(() => {
         if (!isCurrentPlayer && player.blitzPile.length < prevBlitzCountRef.current) {
             // Card was removed from blitz pile - animate!
@@ -77,72 +77,86 @@ export function PlayerArea({
     // Get visible wood pile cards for opponents (last 3)
     const opponentWoodVisible = player.woodPile.slice(-3);
 
-    // For opponent areas (use CSS zoom for scaling, fix badge rotation)
+    // For opponent areas (use CSS zoom for scaling)
+    // TOP player: no rotation, just reverse element order so it appears mirrored
+    // Cards are rotationally symmetrical so they don't need rotation
     if (!isCurrentPlayer) {
-        const rotationClass = isRotated ? 'rotate-180' : '';
         const containerClass = isVertical
             ? 'flex flex-col items-center gap-2'
             : 'flex items-center gap-2';
 
+        // Build elements in order, then reverse for top player
+        const playerName = (
+            <div key="name" className="text-sm font-bold text-gray-300">
+                {player.name}
+            </div>
+        );
+
+        const blitzPile = (
+            <div key="blitz" className="relative">
+                {/* Glow animation when card is removed from blitz */}
+                {blitzAnimating && (
+                    <div
+                        className="absolute inset-0 -m-1 rounded-lg bg-green-400/50 pointer-events-none z-10"
+                        style={{
+                            animation: 'fadeOut 800ms ease-out forwards'
+                        }}
+                    />
+                )}
+                <div className="relative">
+                    {/* Badge */}
+                    <div className="absolute -top-1 -left-1 z-10 bg-red-600 text-white text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">
+                        {player.blitzPile.length}
+                    </div>
+                    {blitzTopCard ? (
+                        <Card card={blitzTopCard} />
+                    ) : (
+                        <Card label="Empty" />
+                    )}
+                </div>
+            </div>
+        );
+
+        const postPiles = (
+            <div key="post" className={isVertical ? 'flex flex-col gap-1' : 'flex gap-1'}>
+                {postTopCards.map((card, i) => (
+                    <Card key={i} card={card || undefined} label={`P${i + 1}`} />
+                ))}
+            </div>
+        );
+
+        const woodPile = (
+            <div key="wood" className="relative w-20 h-24">
+                {opponentWoodVisible.length === 0 ? (
+                    <div className="opacity-50">
+                        <Card label="W" />
+                    </div>
+                ) : (
+                    opponentWoodVisible.map((card, i) => (
+                        <div
+                            key={card.id}
+                            className={`absolute ${i === opponentWoodVisible.length - 1 ? '' : 'opacity-60'}`}
+                            style={{ left: `${i * 8}px`, top: `${i * 4}px` }}
+                        >
+                            <Card card={card} />
+                        </div>
+                    ))
+                )}
+            </div>
+        );
+
+        // For top player, reverse the order so wood is on left, name on right
+        // This mirrors the appearance without needing rotation
+        const elements = isRotated
+            ? [woodPile, postPiles, blitzPile, playerName]
+            : [playerName, blitzPile, postPiles, woodPile];
+
         return (
             <div
-                className={`${containerClass} ${rotationClass} p-2 bg-gray-800/50 rounded-lg`}
+                className={`${containerClass} p-2 bg-gray-800/50 rounded-lg`}
                 style={{ zoom: 0.75 }}
             >
-                {/* Player name */}
-                <div className={`text-sm font-bold text-gray-300 ${isRotated ? 'rotate-180' : ''}`}>
-                    {player.name}
-                </div>
-
-                {/* Blitz pile with count, depth, and animation */}
-                <div className="relative">
-                    {/* Glow animation when card is removed from blitz */}
-                    {blitzAnimating && (
-                        <div
-                            className="absolute inset-0 -m-1 rounded-lg bg-green-400/50 pointer-events-none z-10"
-                            style={{
-                                animation: 'fadeOut 800ms ease-out forwards'
-                            }}
-                        />
-                    )}
-                    <MessyStackedPile
-                        count={player.blitzPile.length}
-                        seed={player.id.charCodeAt(0)}
-                        badge={{ value: player.blitzPile.length, color: 'red', position: 'top-left', counterRotate: isRotated }}
-                    >
-                        {blitzTopCard ? (
-                            <Card card={blitzTopCard} />
-                        ) : (
-                            <Card label="Empty" />
-                        )}
-                    </MessyStackedPile>
-                </div>
-
-                {/* Post piles */}
-                <div className={isVertical ? 'flex flex-col gap-1' : 'flex gap-1'}>
-                    {postTopCards.map((card, i) => (
-                        <Card key={i} card={card || undefined} label={`P${i + 1}`} />
-                    ))}
-                </div>
-
-                {/* Wood pile - fanned display */}
-                <div className="relative w-16 h-16">
-                    {opponentWoodVisible.length === 0 ? (
-                        <div className="absolute left-0 top-0 opacity-50">
-                            <Card label="W" />
-                        </div>
-                    ) : (
-                        opponentWoodVisible.map((card, i) => (
-                            <div
-                                key={card.id}
-                                className={`absolute ${i === opponentWoodVisible.length - 1 ? '' : 'opacity-60'}`}
-                                style={{ left: `${i * 8}px`, top: `${i * 4}px` }}
-                            >
-                                <Card card={card} />
-                            </div>
-                        ))
-                    )}
-                </div>
+                {elements}
             </div>
         );
     }

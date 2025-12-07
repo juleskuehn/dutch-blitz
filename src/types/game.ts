@@ -128,6 +128,7 @@ export type SoundType =
     | 'flip'
     | 'cardPlay'
     | 'invalidMove'
+    | 'collision'
     | 'pileComplete'
     | 'blitz'
     | 'select'

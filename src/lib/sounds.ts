@@ -103,6 +103,15 @@ class SoundManager {
                 ], 'sawtooth', 0.2);
                 break;
 
+            case 'collision':
+                // Dramatic collision sound - someone took your spot!
+                this.playSequence([
+                    { freq: 300, dur: 0.08 },
+                    { freq: 200, dur: 0.08 },
+                    { freq: 150, dur: 0.15 },
+                ], 'sawtooth', 0.35);
+                break;
+
             case 'pileComplete':
                 // Victory fanfare
                 this.playSequence([
