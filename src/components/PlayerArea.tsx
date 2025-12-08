@@ -108,7 +108,7 @@ export function PlayerArea({
                     <div className="absolute -top-1 -left-1 z-10 bg-red-600 text-white text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">
                         {player.blitzPile.length}
                     </div>
-                    <PileDepth count={player.blitzPile.length} maxDepth={3}>
+                    <PileDepth count={player.blitzPile.length} maxDepth={3} seed={player.name.charCodeAt(0)}>
                         {blitzTopCard ? (
                             <Card card={blitzTopCard} />
                         ) : (
@@ -174,7 +174,7 @@ export function PlayerArea({
                     <div className="absolute -top-2 -right-2 z-10 bg-red-600 text-white text-sm font-bold rounded-full w-6 h-6 flex items-center justify-center">
                         {player.blitzPile.length}
                     </div>
-                    <PileDepth count={player.blitzPile.length}>
+                    <PileDepth count={player.blitzPile.length} seed={1}>
                         <Card
                             card={blitzTopCard || undefined}
                             selected={isSelected('blitz', 0)}
@@ -277,7 +277,7 @@ export function PlayerArea({
                             {player.hand.length}
                         </div>
                     )}
-                    <PileDepth count={player.hand.length}>
+                    <PileDepth count={player.hand.length} seed={99}>
                         {player.hand.length > 0 ? (
                             <CardBack />
                         ) : (

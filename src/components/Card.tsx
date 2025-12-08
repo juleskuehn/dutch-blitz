@@ -120,15 +120,34 @@ export function CardBack({ small = false }: { small?: boolean }) {
     );
 }
 
-// Clean pile depth component - shows subtle card edge depth based on count
+// Messy pile depth component - shows randomly rotated card edges based on count
 interface PileDepthProps {
     count: number;
     children: React.ReactNode;
     maxDepth?: number;
     small?: boolean;
+    seed?: number; // For stable random rotations
 }
 
-export function PileDepth({ count, children, maxDepth = 5, small = false }: PileDepthProps) {
+// Generate stable random values based on index and seed
+const getMessyTransform = (index: number, seed: number, depthFromTop: number) => {
+    // Use simple hash for stable randomness
+    const hash1 = ((index * 7 + seed * 13) % 17) / 17; // 0-1
+    const hash2 = ((index * 11 + seed * 19) % 23) / 23; // 0-1
+    const hash3 = ((index * 5 + seed * 17) % 13) / 13; // 0-1
+
+    // Further back = more chaos! Max rotation and offset increase with depth
+    const maxRotation = 3 + depthFromTop * 2.5; // 3° for top layer, up to 15.5° for 5th layer
+    const maxOffset = 1 + depthFromTop * 1.5; // 1px for top layer, up to 8.5px for 5th layer
+
+    const rotation = (hash1 - 0.5) * 2 * maxRotation; // -maxRotation to +maxRotation
+    const offsetX = (hash2 - 0.5) * 2 * maxOffset; // -maxOffset to +maxOffset
+    const offsetY = (hash3 - 0.5) * 2 * maxOffset; // -maxOffset to +maxOffset
+
+    return { rotation, offsetX, offsetY };
+};
+
+export function PileDepth({ count, children, maxDepth = 5, small = false, seed = 42 }: PileDepthProps) {
     // Calculate depth layers (max 5 visible layers)
     const depthCount = Math.min(Math.max(count - 1, 0), maxDepth);
     const cardSize = small ? { w: 48, h: 64 } : { w: 64, h: 96 };
@@ -137,30 +156,43 @@ export function PileDepth({ count, children, maxDepth = 5, small = false }: Pile
         return <>{children}</>;
     }
 
+    // Extra padding to account for messy rotations
+    const messyPadding = 8;
+
     return (
         <div
             className="relative"
             style={{
-                paddingBottom: `${depthCount * 2}px`,
-                paddingRight: `${depthCount * 2}px`,
+                paddingBottom: `${depthCount * 2 + messyPadding}px`,
+                paddingRight: `${depthCount * 2 + messyPadding}px`,
+                paddingTop: `${messyPadding}px`,
+                paddingLeft: `${messyPadding}px`,
+                marginTop: `-${messyPadding}px`,
+                marginLeft: `-${messyPadding}px`,
             }}
         >
-            {/* Depth layers - subtle card edges behind the main card */}
-            {Array.from({ length: depthCount }).map((_, i) => (
-                <div
-                    key={`depth-${i}`}
-                    className="absolute rounded-lg bg-gray-600 border border-gray-500 shadow-sm"
-                    style={{
-                        width: cardSize.w,
-                        height: cardSize.h,
-                        top: `${(depthCount - i) * 2}px`,
-                        left: `${(depthCount - i) * 2}px`,
-                        zIndex: i,
-                    }}
-                />
-            ))}
-            {/* Main card on top */}
-            <div className="relative" style={{ zIndex: depthCount + 1 }}>
+            {/* Depth layers - messy card edges behind the main card */}
+            {Array.from({ length: depthCount }).map((_, i) => {
+                const depthFromTop = depthCount - i; // How far from top (1 = closest to top card)
+                const { rotation, offsetX, offsetY } = getMessyTransform(i, seed, depthFromTop);
+
+                return (
+                    <div
+                        key={`depth-${i}`}
+                        className="absolute rounded-lg bg-gray-600 border-2 border-gray-500 shadow-sm"
+                        style={{
+                            width: cardSize.w,
+                            height: cardSize.h,
+                            top: `${messyPadding + (depthCount - i) * 2 + offsetY}px`,
+                            left: `${messyPadding + (depthCount - i) * 2 + offsetX}px`,
+                            zIndex: i,
+                            transform: `rotate(${rotation}deg)`,
+                        }}
+                    />
+                );
+            })}
+            {/* Main card on top - always straight */}
+            <div className="relative" style={{ zIndex: depthCount + 1, top: messyPadding, left: messyPadding }}>
                 {children}
             </div>
         </div>

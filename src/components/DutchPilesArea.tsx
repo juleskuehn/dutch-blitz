@@ -100,7 +100,7 @@ export function DutchPilesArea({
                                             }}
                                         />
                                     )}
-                                    <PileDepth count={pile.cards.length}>
+                                    <PileDepth count={pile.cards.length} seed={pile.letter.charCodeAt(0)}>
                                         <Card
                                             card={topCard}
                                             selected={isSelected}
