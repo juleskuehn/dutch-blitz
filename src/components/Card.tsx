@@ -106,9 +106,10 @@ export function Card({
             draggable={draggable}
             onDragStart={handleDragStart}
         >
-            {/* Top left number */}
-            <div className="w-full flex justify-start items-start">
+            {/* Top row: number left, symbol right */}
+            <div className="w-full flex justify-between items-start">
                 <span className={`${fontSize} font-bold leading-none`}>{card.number}</span>
+                <span className={`${small ? 'text-sm' : 'text-lg'} font-bold leading-none opacity-80`}>{genderSymbol}</span>
             </div>
 
             {/* Center - gender symbol */}
@@ -116,9 +117,10 @@ export function Card({
                 <span className={`${centerSize} font-black drop-shadow-lg`} style={{ textShadow: '0 0 4px rgba(0,0,0,0.5)' }}>{genderSymbol}</span>
             </div>
 
-            {/* Bottom right number (rotated) */}
-            <div className="w-full flex justify-start items-end rotate-180">
+            {/* Bottom row (rotated): number left, symbol right */}
+            <div className="w-full flex justify-between items-end rotate-180">
                 <span className={`${fontSize} font-bold leading-none`}>{card.number}</span>
+                <span className={`${small ? 'text-sm' : 'text-lg'} font-bold leading-none opacity-80`}>{genderSymbol}</span>
             </div>
         </div>
     );

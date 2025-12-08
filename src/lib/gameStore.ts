@@ -341,14 +341,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
                     humanPlayer.id,
                     sourcePile,
                     sourceIndex,
-                    targetIndex
+                    targetIndex,
+                    true // isHuman - don't auto-fill empty post piles
                 );
                 actionType = targetIndex === -1 ? 'startDutchPile' : 'playToDutch';
             }
         } else if (targetType === 'post') {
             if (sourcePile === 'post' && sourceIndex !== targetIndex) {
                 // Moving from one post to another
-                newState = movePostToPost(state, humanPlayer.id, sourceIndex, targetIndex);
+                newState = movePostToPost(state, humanPlayer.id, sourceIndex, targetIndex, true);
                 actionType = 'playToPost';
             } else if (sourcePile === 'blitz' || sourcePile === 'wood') {
                 newState = playToPostPile(state, humanPlayer.id, sourcePile, sourceIndex, targetIndex);

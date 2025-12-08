@@ -185,7 +185,8 @@ export function playToDutchPile(
     playerId: string,
     sourcePile: 'blitz' | 'post' | 'wood',
     sourceIndex: number,
-    dutchPileIndex: number
+    dutchPileIndex: number,
+    isHuman: boolean = false
 ): GameState | null {
     const playerIndex = state.players.findIndex(p => p.id === playerId);
     if (playerIndex === -1) return null;
@@ -243,8 +244,8 @@ export function playToDutchPile(
         const newPostPiles = [...player.postPiles];
         newPostPiles[sourceIndex] = newPostPiles[sourceIndex].slice(0, -1);
 
-        // If post pile is empty and blitz has cards, move blitz top to post
-        if (newPostPiles[sourceIndex].length === 0 && player.blitzPile.length > 0) {
+        // If post pile is empty and blitz has cards, auto-fill for AI only
+        if (!isHuman && newPostPiles[sourceIndex].length === 0 && player.blitzPile.length > 0) {
             const blitzTop = player.blitzPile[player.blitzPile.length - 1];
             newPostPiles[sourceIndex] = [blitzTop];
             player.blitzPile = player.blitzPile.slice(0, -1);
@@ -317,12 +318,13 @@ export function playToPostPile(
     };
 }
 
-// Move card from one post pile to another
+// Move cards from one post pile to another (can move entire stack if bottom card can stack)
 export function movePostToPost(
     state: GameState,
     playerId: string,
     sourcePostIndex: number,
-    targetPostIndex: number
+    targetPostIndex: number,
+    isHuman: boolean = false
 ): GameState | null {
     if (sourcePostIndex === targetPostIndex) return null;
 
@@ -330,23 +332,36 @@ export function movePostToPost(
     if (playerIndex === -1) return null;
 
     const player = { ...state.players[playerIndex] };
-    const sourceCard = getPostTopCard(player, sourcePostIndex);
-
-    if (!sourceCard) return null;
-
+    const sourcePile = player.postPiles[sourcePostIndex];
     const targetPile = player.postPiles[targetPostIndex];
-    if (!canPlayToPost(sourceCard, targetPile)) return null;
+
+    if (!sourcePile || sourcePile.length === 0) return null;
+
+    // Find how many cards from the source pile can be moved
+    // We try to move the entire pile first, then progressively fewer cards
+    let cardsToMove: Card[] | null = null;
+
+    for (let i = 0; i < sourcePile.length; i++) {
+        const bottomCardToMove = sourcePile[i];
+        if (canPlayToPost(bottomCardToMove, targetPile)) {
+            // Can move cards from index i to end
+            cardsToMove = sourcePile.slice(i);
+            break;
+        }
+    }
+
+    if (!cardsToMove) return null;
 
     const newPostPiles = [...player.postPiles];
 
-    // Remove from source
-    newPostPiles[sourcePostIndex] = newPostPiles[sourcePostIndex].slice(0, -1);
+    // Remove moved cards from source
+    newPostPiles[sourcePostIndex] = sourcePile.slice(0, sourcePile.length - cardsToMove.length);
 
     // Add to target
-    newPostPiles[targetPostIndex] = [...newPostPiles[targetPostIndex], sourceCard];
+    newPostPiles[targetPostIndex] = [...targetPile, ...cardsToMove];
 
-    // If source post pile is empty and blitz has cards, move blitz top to post
-    if (newPostPiles[sourcePostIndex].length === 0 && player.blitzPile.length > 0) {
+    // If source post pile is empty and blitz has cards, auto-fill for AI only
+    if (!isHuman && newPostPiles[sourcePostIndex].length === 0 && player.blitzPile.length > 0) {
         const blitzTop = player.blitzPile[player.blitzPile.length - 1];
         newPostPiles[sourcePostIndex] = [blitzTop];
         player.blitzPile = player.blitzPile.slice(0, -1);
