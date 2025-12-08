@@ -395,9 +395,15 @@ export function flipToWood(state: GameState, playerId: string): GameState | null
 }
 
 // Check if a player has won the round (empty blitz pile)
-export function checkRoundWinner(state: GameState): string | null {
+// For human players, they must type "BLITZ" to win (handled separately in game store)
+// This function only returns a winner for AI players
+export function checkRoundWinner(state: GameState, humanTypedBlitz = false): string | null {
     for (const player of state.players) {
         if (player.blitzPile.length === 0) {
+            // Human players must type BLITZ to actually win
+            if (player.isHuman && !humanTypedBlitz) {
+                continue; // Skip - human hasn't typed BLITZ yet
+            }
             return player.id;
         }
     }

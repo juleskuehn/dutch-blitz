@@ -152,23 +152,17 @@ export function PileDepth({ count, children, maxDepth = 5, small = false, seed =
     const depthCount = Math.min(Math.max(count - 1, 0), maxDepth);
     const cardSize = small ? { w: 48, h: 64 } : { w: 64, h: 96 };
 
-    if (depthCount === 0) {
-        return <>{children}</>;
-    }
-
-    // Extra padding to account for messy rotations
+    // Fixed padding to prevent layout shifts - always reserve space for max depth
     const messyPadding = 8;
+    const maxDepthOffset = maxDepth * 2;
 
     return (
         <div
             className="relative"
             style={{
-                paddingBottom: `${depthCount * 2 + messyPadding}px`,
-                paddingRight: `${depthCount * 2 + messyPadding}px`,
-                paddingTop: `${messyPadding}px`,
-                paddingLeft: `${messyPadding}px`,
-                marginTop: `-${messyPadding}px`,
-                marginLeft: `-${messyPadding}px`,
+                // Always use consistent sizing based on maxDepth to prevent layout shifts
+                width: cardSize.w + maxDepthOffset + messyPadding * 2,
+                height: cardSize.h + maxDepthOffset + messyPadding * 2,
             }}
         >
             {/* Depth layers - messy card edges behind the main card */}

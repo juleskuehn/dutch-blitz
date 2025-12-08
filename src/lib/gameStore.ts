@@ -36,7 +36,7 @@ interface GameStore extends GameState {
     cancelSelection: () => void;
 
     // Game flow
-    checkWinner: () => boolean;
+    checkWinner: (humanTypedBlitz?: boolean) => boolean;
     startNextRound: () => void;
     togglePause: () => void;
     shuffleHands: () => void;
@@ -249,8 +249,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
                             type: 'blitz',
                             playerId: humanPlayer.id,
                         });
-                        // Trigger win check
-                        get().checkWinner();
+                        // Trigger win check - pass true since human typed BLITZ
+                        get().checkWinner(true);
                     } else {
                         // Normal flip to wood pile
                         const newState = flipToWood(get(), humanPlayer.id);
@@ -396,9 +396,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
         });
     },
 
-    checkWinner: () => {
+    checkWinner: (humanTypedBlitz = false) => {
         const state = get();
-        const winnerId = checkRoundWinner(state);
+        const winnerId = checkRoundWinner(state, humanTypedBlitz);
 
         if (winnerId) {
             const winner = state.players.find(p => p.id === winnerId);

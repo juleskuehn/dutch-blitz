@@ -107,10 +107,6 @@ export function DutchPilesArea({
                                         />
                                     </PileDepth>
                                 </div>
-
-                                {isComplete && (
-                                    <span className="text-xs text-green-400 mt-1">✓ Complete</span>
-                                )}
                             </div>
                         );
                     })}
