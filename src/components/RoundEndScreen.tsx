@@ -9,7 +9,7 @@ interface RoundEndScreenProps {
     players: { id: string; name: string; isHuman: boolean }[];
     roundNumber: number;
     winnerId: string;
-    onNextRound: () => void;
+    onNextRound?: () => void;  // Optional for non-host players in multiplayer
     onQuit: () => void;
 }
 
@@ -233,12 +233,18 @@ export function RoundEndScreen({
                     >
                         Quit Game
                     </button>
-                    <button
-                        onClick={onNextRound}
-                        className="flex-1 py-3 bg-yellow-500 hover:bg-yellow-400 text-black font-bold rounded-lg transition-colors"
-                    >
-                        Start Round {roundNumber + 1}
-                    </button>
+                    {onNextRound ? (
+                        <button
+                            onClick={onNextRound}
+                            className="flex-1 py-3 bg-yellow-500 hover:bg-yellow-400 text-black font-bold rounded-lg transition-colors"
+                        >
+                            Start Round {roundNumber + 1}
+                        </button>
+                    ) : (
+                        <div className="flex-1 py-3 bg-gray-700 text-gray-400 font-bold rounded-lg text-center">
+                            Waiting for host...
+                        </div>
+                    )}
                 </div>
             </div>
 
