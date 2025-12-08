@@ -4,7 +4,7 @@ import { Lobby, MultiplayerGameBoard } from '@/components';
 import { useSocket } from '@/hooks/useSocket';
 import { Room, SharedGameState } from '@/types/multiplayer';
 import { useParams, useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { startTransition, useEffect, useRef, useState } from 'react';
 
 export default function RoomPage() {
     const params = useParams();
@@ -14,20 +14,39 @@ export default function RoomPage() {
     const [availableRooms, setAvailableRooms] = useState<Room[]>([]);
     const [gameState, setGameState] = useState<SharedGameState | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [mounted, setMounted] = useState(false);
     const hasJoinedRef = useRef(false);
 
-    // Initialize player name from localStorage (only runs once on client)
-    const initialPlayerName = useMemo(() => {
-        if (typeof window === 'undefined') return '';
-        return localStorage.getItem('dutchBlitzPlayerName') || '';
+    // Player name - empty on server, load from localStorage on client
+    const [playerName, setPlayerName] = useState('');
+
+    // Mark as mounted on client
+    useEffect(() => {
+        startTransition(() => {
+            setMounted(true);
+        });
     }, []);
-    const [playerName, setPlayerName] = useState(initialPlayerName);
+
+    // Load player name on mount (client only)
+    useEffect(() => {
+        if (mounted) {
+            const saved = localStorage.getItem('dutchBlitzPlayerName');
+            if (saved) {
+                startTransition(() => {
+                    setPlayerName(saved);
+                });
+            }
+        }
+    }, [mounted]);
 
     const socket = useSocket({
         onRoomList: (rooms) => setAvailableRooms(rooms),
         onGameStarted: (state) => setGameState(state),
         onGameStateSync: (state) => setGameState(state),
-        onError: (msg) => setError(msg),
+        onError: (msg) => {
+            setError(msg);
+            // If room not found, we'll show an error screen
+        },
     });
 
     // Auto-join room from URL (only once)
@@ -36,10 +55,54 @@ export default function RoomPage() {
             hasJoinedRef.current = true;
             socket.joinRoom(roomId, playerName);
         }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [socket.isConnected, roomId, socket.currentRoom, playerName, socket.joinRoom]);
 
+    // Handle "Room not found" error - show error screen with option to go home
+    if (error === 'Room not found') {
+        return (
+            <div className="min-h-screen bg-gradient-to-b from-gray-900 to-gray-800 flex items-center justify-center p-4">
+                <div className="bg-gray-800 rounded-xl p-8 max-w-md w-full shadow-2xl border border-gray-700 text-center">
+                    <div className="text-6xl mb-4">🔍</div>
+                    <h2 className="text-2xl font-bold text-white mb-4">
+                        Room Not Found
+                    </h2>
+                    <p className="text-gray-400 mb-6">
+                        The room <span className="font-mono text-yellow-400">{roomId}</span> doesn&apos;t exist or has been closed.
+                    </p>
+                    <div className="space-y-3">
+                        <button
+                            onClick={() => router.push('/')}
+                            className="w-full py-3 bg-yellow-500 hover:bg-yellow-400 text-black font-bold rounded-lg transition-colors"
+                        >
+                            Go to Home
+                        </button>
+                        <button
+                            onClick={() => {
+                                setError(null);
+                                hasJoinedRef.current = false;
+                            }}
+                            className="w-full py-3 bg-gray-600 hover:bg-gray-500 text-white font-bold rounded-lg transition-colors"
+                        >
+                            Try Again
+                        </button>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    // Show loading until mounted to prevent hydration mismatch
+    if (!mounted) {
+        return (
+            <div className="min-h-screen bg-gradient-to-b from-gray-900 to-gray-800 flex items-center justify-center">
+                <div className="text-white text-xl">Loading...</div>
+            </div>
+        );
+    }
+
     // If game started, show game board
-    if (gameState && socket.currentRoom?.status === 'playing') {
+    if (gameState && socket.currentRoom && (socket.currentRoom.status === 'playing' || gameState.phase === 'playing' || gameState.phase === 'roundEnd')) {
         return (
             <MultiplayerGameBoard
                 gameState={gameState}
@@ -51,6 +114,9 @@ export default function RoomPage() {
                     router.push('/');
                 }}
                 onNextRound={socket.nextRound}
+                onShuffleHands={socket.shuffleHands}
+                onPauseGame={socket.pauseGame}
+                onResumeGame={socket.resumeGame}
             />
         );
     }

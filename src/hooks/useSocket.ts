@@ -17,6 +17,8 @@ interface UseSocketOptions {
     onGameStarted?: (gameState: SharedGameState) => void;
     onGameStateSync?: (gameState: SharedGameState) => void;
     onGameAction?: (action: GameActionMessage) => void;
+    onGamePaused?: (pausedBy: string) => void;
+    onGameResumed?: () => void;
     onError?: (message: string) => void;
 }
 
@@ -87,6 +89,14 @@ export function useSocket(options: UseSocketOptions = {}) {
                     optionsRef.current.onGameAction?.(msg.action);
                     break;
 
+                case 'gamePaused':
+                    optionsRef.current.onGamePaused?.(msg.pausedBy);
+                    break;
+
+                case 'gameResumed':
+                    optionsRef.current.onGameResumed?.();
+                    break;
+
                 case 'error':
                     console.error('Server error:', msg.message);
                     optionsRef.current.onError?.(msg.message);
@@ -105,8 +115,8 @@ export function useSocket(options: UseSocketOptions = {}) {
         }
     }, []);
 
-    const createRoom = useCallback((playerName: string, roomName: string) => {
-        send({ type: 'createRoom', playerName, roomName });
+    const createRoom = useCallback((playerName: string, roomName: string, gameSettings?: { noTypingMode: boolean; aiDifficulty: 'easy' | 'normal' | 'hard' }) => {
+        send({ type: 'createRoom', playerName, roomName, gameSettings });
     }, [send]);
 
     const joinRoom = useCallback((roomId: string, playerName: string) => {
@@ -151,6 +161,18 @@ export function useSocket(options: UseSocketOptions = {}) {
         send({ type: 'getRooms' });
     }, [send]);
 
+    const shuffleHands = useCallback(() => {
+        send({ type: 'shuffleHands' });
+    }, [send]);
+
+    const pauseGame = useCallback(() => {
+        send({ type: 'pauseGame' });
+    }, [send]);
+
+    const resumeGame = useCallback(() => {
+        send({ type: 'resumeGame' });
+    }, [send]);
+
     return {
         isConnected,
         playerId,
@@ -166,5 +188,8 @@ export function useSocket(options: UseSocketOptions = {}) {
         requestSync,
         nextRound,
         getRooms,
+        shuffleHands,
+        pauseGame,
+        resumeGame,
     };
 }

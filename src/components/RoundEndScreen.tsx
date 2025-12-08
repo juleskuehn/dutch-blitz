@@ -137,10 +137,16 @@ export function RoundEndScreen({
             color: ['#fbbf24', '#ef4444', '#22c55e', '#3b82f6', '#a855f7'][i % 5],
         })), []);
 
-    // Sort players by total score (descending)
-    const sortedPlayers = [...players].sort(
-        (a, b) => (totalScores[b.id] || 0) - (totalScores[a.id] || 0)
-    );
+    // Sort players by total score including this round (descending)
+    const sortedPlayers = useMemo(() => {
+        return [...players].sort((a, b) => {
+            const aRoundScore = roundScores.find(s => s.playerId === a.id)?.totalRoundScore || 0;
+            const bRoundScore = roundScores.find(s => s.playerId === b.id)?.totalRoundScore || 0;
+            const aTotal = (totalScores[a.id] || 0) + aRoundScore;
+            const bTotal = (totalScores[b.id] || 0) + bRoundScore;
+            return bTotal - aTotal;
+        });
+    }, [players, totalScores, roundScores]);
 
     // Hide confetti after a while
     useEffect(() => {
@@ -203,13 +209,15 @@ export function RoundEndScreen({
                                 const roundScore = roundScores.find(s => s.playerId === player.id);
                                 const isWinner = player.id === winnerId;
                                 const isLeader = index === 0;
+                                // Total includes previous scores plus this round
+                                const newTotal = (totalScores[player.id] || 0) + (roundScore?.totalRoundScore || 0);
 
                                 return (
                                     <AnimatedScoreRow
                                         key={player.id}
                                         player={player}
                                         roundScore={roundScore}
-                                        totalScore={totalScores[player.id] || 0}
+                                        totalScore={newTotal}
                                         isWinner={isWinner}
                                         isLeader={isLeader}
                                         delay={index * 150}

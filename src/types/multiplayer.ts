@@ -59,7 +59,7 @@ export interface GameActionMessage {
 
 // WebSocket message types
 export type ClientMessage =
-    | { type: 'createRoom'; playerName: string; roomName: string }
+    | { type: 'createRoom'; playerName: string; roomName: string; gameSettings?: { noTypingMode: boolean; aiDifficulty: 'easy' | 'normal' | 'hard' } }
     | { type: 'joinRoom'; roomId: string; playerName: string }
     | { type: 'leaveRoom' }
     | { type: 'setReady'; ready: boolean }
@@ -69,7 +69,10 @@ export type ClientMessage =
     | { type: 'gameAction'; action: GameActionMessage }
     | { type: 'requestSync' }
     | { type: 'nextRound' }
-    | { type: 'getRooms' };
+    | { type: 'getRooms' }
+    | { type: 'shuffleHands' }
+    | { type: 'pauseGame' }
+    | { type: 'resumeGame' };
 
 export type ServerMessage =
     | { type: 'roomCreated'; room: Room; playerId: string }
@@ -82,6 +85,8 @@ export type ServerMessage =
     | { type: 'playerJoined'; player: RoomPlayer }
     | { type: 'playerLeft'; playerId: string }
     | { type: 'roundEnded'; winnerId: string; scores: Record<string, number> }
+    | { type: 'gamePaused'; pausedBy: string }
+    | { type: 'gameResumed' }
     | { type: 'error'; message: string };
 
 // Available deck symbols for assignment

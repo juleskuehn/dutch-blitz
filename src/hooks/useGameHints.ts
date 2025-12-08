@@ -12,6 +12,7 @@ interface UseGameHintsOptions {
     phase: GamePhase;
     difficulty: Difficulty;
     hintDelayMs?: number;
+    isPaused?: boolean;
 }
 
 interface UseGameHintsResult {
@@ -29,6 +30,7 @@ export function useGameHints({
     phase,
     difficulty,
     hintDelayMs = 4000,
+    isPaused = false,
 }: UseGameHintsOptions): UseGameHintsResult {
     const [hintedPiles, setHintedPiles] = useState<Set<string>>(new Set());
     const lastBoardStateRef = useRef<string>('');
@@ -91,8 +93,8 @@ export function useGameHints({
             hintTimerRef.current = null;
         }
 
-        // Only show hints on easy/normal mode during playing phase
-        if (difficulty === 'hard' || phase !== 'playing' || availableMoves.size === 0) {
+        // Only show hints on easy/normal mode during playing phase when not paused
+        if (difficulty === 'hard' || phase !== 'playing' || availableMoves.size === 0 || isPaused) {
             const timeoutId = setTimeout(() => setHintedPiles(new Set()), 0);
             return () => clearTimeout(timeoutId);
         }
@@ -112,7 +114,7 @@ export function useGameHints({
                 clearTimeout(hintTimerRef.current);
             }
         };
-    }, [boardStateSignature, availableMoves, difficulty, phase, hintDelayMs]);
+    }, [boardStateSignature, availableMoves, difficulty, phase, hintDelayMs, isPaused]);
 
     return { hintedPiles, availableMoves };
 }

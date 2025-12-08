@@ -9,8 +9,6 @@
 import { useCollisionFlash, useGameHints, useStuckDetection } from '@/hooks';
 import {
     calculateRoundScores,
-    checkRoundWinner,
-    flipToWood,
     getBlitzTopCard,
     getPostTopCard,
     getWoodTopCard,
@@ -36,6 +34,9 @@ interface MultiplayerGameBoardProps {
     onGameAction: (action: GameActionMessage) => void;
     onLeaveRoom: () => void;
     onNextRound: () => void;
+    onShuffleHands?: () => void;
+    onPauseGame?: () => void;
+    onResumeGame?: () => void;
 }
 
 export function MultiplayerGameBoard({
@@ -45,6 +46,9 @@ export function MultiplayerGameBoard({
     onGameAction,
     onLeaveRoom,
     onNextRound,
+    onShuffleHands,
+    onPauseGame,
+    onResumeGame,
 }: MultiplayerGameBoardProps) {
     // Local game state (optimistic updates)
     const [localState, setLocalState] = useState(initialGameState);
@@ -55,7 +59,8 @@ export function MultiplayerGameBoard({
     const [inputMode, setInputMode] = useState<InputMode>('idle');
     const [selectedSource, setSelectedSource] = useState<{ pile: PileType; index: number } | null>(null);
     const [showControls, setShowControls] = useState(true);
-    const [noTypingMode] = useState(false); // Could be room setting
+    const noTypingMode = room.gameSettings?.noTypingMode ?? false;
+    const [isPaused, setIsPaused] = useState(false);
 
     // Sync with incoming game state
     useEffect(() => {
@@ -73,6 +78,7 @@ export function MultiplayerGameBoard({
         dutchPiles: localState.dutchPiles,
         phase: localState.phase,
         difficulty: 'normal',
+        isPaused,
     });
     const { showStuckPopup, dismissStuckPopup } = useStuckDetection({
         phase: localState.phase,
@@ -105,42 +111,44 @@ export function MultiplayerGameBoard({
 
         const state = toGameState();
         const { pile: sourcePile, index: sourceIndex } = selectedSource;
-        let newState = null;
 
-        // Get selected card for collision detection
+        // Get selected card for collision detection and validation
         let selectedCard: Card | null = null;
         if (sourcePile === 'blitz') selectedCard = getBlitzTopCard(humanPlayer);
         else if (sourcePile === 'post') selectedCard = getPostTopCard(humanPlayer, sourceIndex);
         else if (sourcePile === 'wood') selectedCard = getWoodTopCard(humanPlayer);
 
+        if (!selectedCard) {
+            soundManager.play('invalidMove');
+            setSelectedSource(null);
+            setInputMode('idle');
+            return;
+        }
+
+        // Validate the move locally before sending
+        let isValid = false;
         if (targetType === 'dutch') {
             if (sourcePile === 'hand') {
-                // Hand pile can't play to dutch in this version
                 soundManager.play('invalidMove');
                 setSelectedSource(null);
                 setInputMode('idle');
                 return;
             }
-            newState = playToDutchPile(state, playerId, sourcePile as 'blitz' | 'post' | 'wood', sourceIndex, targetIndex, true);
+            // Check if move would be valid
+            const testState = playToDutchPile(state, playerId, sourcePile as 'blitz' | 'post' | 'wood', sourceIndex, targetIndex, true);
+            isValid = testState !== null;
         } else if (targetType === 'post') {
             if (sourcePile === 'post' && sourceIndex !== targetIndex) {
-                newState = movePostToPost(state, playerId, sourceIndex, targetIndex, true);
+                const testState = movePostToPost(state, playerId, sourceIndex, targetIndex, true);
+                isValid = testState !== null;
             } else if (sourcePile === 'blitz' || sourcePile === 'wood') {
-                newState = playToPostPile(state, playerId, sourcePile, sourceIndex, targetIndex);
+                const testState = playToPostPile(state, playerId, sourcePile, sourceIndex, targetIndex);
+                isValid = testState !== null;
             }
         }
 
-        if (newState) {
-            // Update local state optimistically
-            setLocalState(prev => ({
-                ...prev,
-                players: newState!.players,
-                dutchPiles: newState!.dutchPiles,
-                nextDutchLetter: newState!.nextDutchLetter,
-                lastActionTimestamp: Date.now(),
-            }));
-
-            // Send action to server
+        if (isValid) {
+            // Send action to server - server will update state and broadcast
             onGameAction({
                 type: targetType === 'dutch' ? (targetIndex === -1 ? 'startDutchPile' : 'playToDutch') : 'playToPost',
                 playerId,
@@ -151,23 +159,6 @@ export function MultiplayerGameBoard({
             });
 
             soundManager.play('cardPlay');
-
-            // Check for blitz (round win)
-            const updatedPlayer = newState.players.find(p => p.id === playerId);
-            if (updatedPlayer && updatedPlayer.blitzPile.length === 0) {
-                setCurrentWord('BLITZ');
-                setCurrentInput('');
-            }
-
-            // Check for round winner
-            const winnerId = checkRoundWinner(newState, false);
-            if (winnerId) {
-                setLocalState(prev => ({
-                    ...prev,
-                    phase: 'roundEnd',
-                    roundWinner: winnerId,
-                }));
-            }
         } else {
             // Check for collision
             if (targetType === 'dutch' && targetIndex >= 0 && selectedCard) {
@@ -189,17 +180,31 @@ export function MultiplayerGameBoard({
 
     // Handle keyboard input
     const handleKeyPress = useCallback((key: string) => {
-        if (!humanPlayer || localState.phase !== 'playing') return;
-
-        // Escape - cancel or pause
+        // Escape - toggle pause or cancel selection
         if (key === 'Escape') {
             if (currentInput || selectedSource || inputMode === 'typing') {
                 setCurrentInput('');
                 setInputMode('idle');
                 setSelectedSource(null);
+            } else {
+                // Toggle pause and notify server
+                setIsPaused(prev => {
+                    const newPaused = !prev;
+                    if (newPaused) {
+                        onPauseGame?.();
+                    } else {
+                        onResumeGame?.();
+                    }
+                    return newPaused;
+                });
             }
             return;
         }
+
+        // Don't process other keys when paused
+        if (isPaused) return;
+
+        if (!humanPlayer || localState.phase !== 'playing') return;
 
         // Number keys for pile selection
         if (key >= '0' && key <= '4') {
@@ -228,10 +233,15 @@ export function MultiplayerGameBoard({
                 }
             }
 
-            // If already have source, try to play to post
+            // If already have source selected and pressing 2-4, try to play to that post pile
             if (selectedSource && num >= 2 && num <= 4) {
-                playToTarget('post', num - 2);
-                return;
+                // Can move from blitz/wood to post, or post to different post
+                const targetPostIndex = num - 2;
+                if (selectedSource.pile === 'blitz' || selectedSource.pile === 'wood' ||
+                    (selectedSource.pile === 'post' && selectedSource.index !== targetPostIndex)) {
+                    playToTarget('post', targetPostIndex);
+                    return;
+                }
             }
 
             setSelectedSource({ pile, index });
@@ -263,17 +273,9 @@ export function MultiplayerGameBoard({
                     onGameAction({ type: 'blitz', playerId, timestamp: Date.now() });
                     return;
                 }
-                const state = toGameState();
-                const newState = flipToWood(state, playerId);
-                if (newState) {
-                    setLocalState(prev => ({
-                        ...prev,
-                        players: newState!.players,
-                        lastActionTimestamp: Date.now(),
-                    }));
-                    onGameAction({ type: 'flipToWood', playerId, timestamp: Date.now() });
-                    soundManager.play('flip');
-                }
+                // Send flip action to server - server will update state
+                onGameAction({ type: 'flipToWood', playerId, timestamp: Date.now() });
+                soundManager.play('flip');
                 return;
             }
 
@@ -300,31 +302,19 @@ export function MultiplayerGameBoard({
                         setInputMode('idle');
                         soundManager.play('blitz');
                         onGameAction({ type: 'blitz', playerId, timestamp: Date.now() });
-                        setLocalState(prev => ({
-                            ...prev,
-                            phase: 'roundEnd',
-                            roundWinner: playerId,
-                        }));
+                        // Server will update phase to roundEnd
                     } else {
-                        const state = toGameState();
-                        const newState = flipToWood(state, playerId);
-                        if (newState) {
-                            setLocalState(prev => ({
-                                ...prev,
-                                players: newState!.players,
-                                lastActionTimestamp: Date.now(),
-                            }));
-                            onGameAction({ type: 'flipToWood', playerId, timestamp: Date.now() });
-                            setCurrentInput('');
-                            setCurrentWord(getRandomWord());
-                            setInputMode('idle');
-                            soundManager.play('flip');
-                        }
+                        // Send flip action to server - server will update state
+                        onGameAction({ type: 'flipToWood', playerId, timestamp: Date.now() });
+                        setCurrentInput('');
+                        setCurrentWord(getRandomWord());
+                        setInputMode('idle');
+                        soundManager.play('flip');
                     }
                 }
             }
         }
-    }, [humanPlayer, localState, currentInput, currentWord, inputMode, selectedSource, noTypingMode, playerId, toGameState, onGameAction, playToTarget]);
+    }, [humanPlayer, localState, currentInput, currentWord, inputMode, selectedSource, noTypingMode, playerId, onGameAction, playToTarget, isPaused, onPauseGame, onResumeGame]);
 
     // Keyboard event listener
     useEffect(() => {
@@ -346,15 +336,67 @@ export function MultiplayerGameBoard({
         return () => window.removeEventListener('keydown', onKeyDown);
     }, [handleKeyPress]);
 
-    // Handle drag and drop
+    // Handle drag and drop - directly execute the move
     const handleDragDrop = useCallback((sourcePile: PileType, sourceIndex: number, targetType: 'dutch' | 'post', targetIndex: number) => {
-        setSelectedSource({ pile: sourcePile, index: sourceIndex });
-        setInputMode('selectingTarget');
-        // Use setTimeout to ensure state is set before playToTarget reads it
-        setTimeout(() => {
-            playToTarget(targetType, targetIndex);
-        }, 0);
-    }, [playToTarget]);
+        if (!humanPlayer) return;
+
+        const state = toGameState();
+
+        // Get selected card for collision detection and validation
+        let selectedCard: Card | null = null;
+        if (sourcePile === 'blitz') selectedCard = getBlitzTopCard(humanPlayer);
+        else if (sourcePile === 'post') selectedCard = getPostTopCard(humanPlayer, sourceIndex);
+        else if (sourcePile === 'wood') selectedCard = getWoodTopCard(humanPlayer);
+
+        if (!selectedCard) {
+            soundManager.play('invalidMove');
+            return;
+        }
+
+        // Validate the move locally before sending
+        let isValid = false;
+        if (targetType === 'dutch') {
+            if (sourcePile === 'hand') {
+                soundManager.play('invalidMove');
+                return;
+            }
+            const testState = playToDutchPile(state, playerId, sourcePile as 'blitz' | 'post' | 'wood', sourceIndex, targetIndex, true);
+            isValid = testState !== null;
+        } else if (targetType === 'post') {
+            if (sourcePile === 'post' && sourceIndex !== targetIndex) {
+                const testState = movePostToPost(state, playerId, sourceIndex, targetIndex, true);
+                isValid = testState !== null;
+            } else if (sourcePile === 'blitz' || sourcePile === 'wood') {
+                const testState = playToPostPile(state, playerId, sourcePile, sourceIndex, targetIndex);
+                isValid = testState !== null;
+            }
+        }
+
+        if (isValid) {
+            onGameAction({
+                type: targetType === 'dutch' ? (targetIndex === -1 ? 'startDutchPile' : 'playToDutch') : 'playToPost',
+                playerId,
+                sourcePile,
+                sourceIndex,
+                targetIndex,
+                timestamp: Date.now(),
+            });
+            soundManager.play('cardPlay');
+        } else {
+            // Check for collision
+            if (targetType === 'dutch' && targetIndex >= 0 && selectedCard) {
+                const targetPile = localState.dutchPiles[targetIndex];
+                if (targetPile && targetPile.cards.length > 0) {
+                    const topCard = targetPile.cards[targetPile.cards.length - 1];
+                    if (topCard.number === selectedCard.number) {
+                        soundManager.play('collision');
+                        triggerCollisionFlash();
+                    }
+                }
+            }
+            soundManager.play('invalidMove');
+        }
+    }, [humanPlayer, toGameState, playerId, onGameAction, localState.dutchPiles, triggerCollisionFlash]);
 
     if (!humanPlayer) {
         return (
@@ -392,15 +434,52 @@ export function MultiplayerGameBoard({
             )}
 
             {/* Stuck popup */}
-            {showStuckPopup && localState.phase === 'playing' && (
+            {showStuckPopup && localState.phase === 'playing' && !isPaused && (
                 <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-orange-900/95 border border-orange-600 rounded-lg p-4 shadow-lg max-w-sm">
                     <p className="text-orange-200 text-sm mb-3">🤔 It looks like everyone is stuck!</p>
-                    <button
-                        onClick={dismissStuckPopup}
-                        className="px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded transition-colors text-sm"
-                    >
-                        Dismiss
-                    </button>
+                    <div className="flex gap-2">
+                        {onShuffleHands && (
+                            <button
+                                onClick={() => {
+                                    onShuffleHands();
+                                    dismissStuckPopup();
+                                }}
+                                className="px-4 py-2 bg-yellow-600 hover:bg-yellow-500 text-white rounded transition-colors text-sm font-medium"
+                            >
+                                🔀 Shuffle Hands
+                            </button>
+                        )}
+                        <button
+                            onClick={dismissStuckPopup}
+                            className="px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded transition-colors text-sm"
+                        >
+                            Dismiss
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* Pause overlay */}
+            {isPaused && localState.phase === 'playing' && (
+                <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center">
+                    <div className="bg-gray-800 rounded-xl p-8 max-w-md w-full shadow-2xl border border-gray-700 text-center">
+                        <h2 className="text-3xl font-bold text-white mb-4">⏸️ Paused</h2>
+                        <p className="text-gray-400 mb-6">Press ESC to resume</p>
+                        <div className="space-y-3">
+                            <button
+                                onClick={() => setIsPaused(false)}
+                                className="w-full py-3 bg-yellow-500 hover:bg-yellow-400 text-black font-bold rounded-lg transition-colors"
+                            >
+                                Resume Game
+                            </button>
+                            <button
+                                onClick={onLeaveRoom}
+                                className="w-full py-3 bg-red-600/50 hover:bg-red-600 text-white font-bold rounded-lg transition-colors"
+                            >
+                                Leave Game
+                            </button>
+                        </div>
+                    </div>
                 </div>
             )}
 
@@ -442,25 +521,54 @@ export function MultiplayerGameBoard({
                     </div>
                 </div>
 
-                {/* Opponents at top */}
-                <div className="flex justify-center gap-4 mb-4">
-                    {otherPlayers.slice(0, 3).map((player, idx) => (
+                {/* Top opponent */}
+                {otherPlayers.length >= 1 && (
+                    <div className="flex justify-center mb-4">
                         <PlayerArea
-                            key={player.id}
-                            player={player}
-                            position={idx === 0 ? 'top' : idx === 1 ? 'left' : 'right'}
+                            key={otherPlayers[0].id}
+                            player={otherPlayers[0]}
+                            position="top"
                         />
-                    ))}
-                </div>
+                    </div>
+                )}
 
-                {/* Center: Dutch piles */}
-                <div className="flex-1 flex items-center justify-center overflow-auto">
-                    <DutchPilesArea
-                        dutchPiles={localState.dutchPiles}
-                        onDropOnDutch={(targetIndex, sourcePile, sourceIndex) => {
-                            handleDragDrop(sourcePile, sourceIndex, 'dutch', targetIndex);
-                        }}
-                    />
+                {/* Middle row: Left opponent, Dutch piles, Right opponent */}
+                <div className="flex-1 flex items-center justify-between gap-4 overflow-auto">
+                    {/* Left opponent */}
+                    {otherPlayers.length >= 2 ? (
+                        <div className="flex-shrink-0">
+                            <PlayerArea
+                                key={otherPlayers[1].id}
+                                player={otherPlayers[1]}
+                                position="left"
+                            />
+                        </div>
+                    ) : (
+                        <div className="w-32" /> // Spacer when no left opponent
+                    )}
+
+                    {/* Center: Dutch piles */}
+                    <div className="flex-1 flex items-center justify-center">
+                        <DutchPilesArea
+                            dutchPiles={localState.dutchPiles}
+                            onDropOnDutch={(targetIndex, sourcePile, sourceIndex) => {
+                                handleDragDrop(sourcePile, sourceIndex, 'dutch', targetIndex);
+                            }}
+                        />
+                    </div>
+
+                    {/* Right opponent */}
+                    {otherPlayers.length >= 3 ? (
+                        <div className="flex-shrink-0">
+                            <PlayerArea
+                                key={otherPlayers[2].id}
+                                player={otherPlayers[2]}
+                                position="right"
+                            />
+                        </div>
+                    ) : (
+                        <div className="w-32" /> // Spacer when no right opponent
+                    )}
                 </div>
 
                 {/* Human player area */}

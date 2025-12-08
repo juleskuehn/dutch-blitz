@@ -31,6 +31,7 @@ const rooms: Map<string, Room> = new Map();
 const gameStates: Map<string, SharedGameState> = new Map();
 const playerSockets: Map<string, string> = new Map(); // socketId -> playerId
 const playerRooms: Map<string, string> = new Map(); // playerId -> roomId
+const pausedRooms: Set<string> = new Set(); // Rooms that are currently paused
 
 // AI names
 const AI_NAMES = ['Bot Alice', 'Bot Bob', 'Bot Carol', 'Bot Dave'];
@@ -98,6 +99,353 @@ function initializeGameState(room: Room): SharedGameState {
         roundWinner: null,
         lastActionTimestamp: Date.now(),
     };
+}
+
+// ========== AI Logic for Server-Side Bot Players ==========
+
+// Store AI intervals per room
+const aiIntervals: Map<string, NodeJS.Timeout[]> = new Map();
+
+// AI difficulty settings
+const AI_DIFFICULTY: Record<string, { averageDelay: number; delayStdDev: number }> = {
+    easy: { averageDelay: 4000, delayStdDev: 1500 },
+    normal: { averageDelay: 2000, delayStdDev: 800 },
+    hard: { averageDelay: 800, delayStdDev: 300 },
+};
+
+function getAIDelay(baseDelay: number, stdDev: number): number {
+    // Box-Muller transform for normal distribution
+    const u1 = Math.random();
+    const u2 = Math.random();
+    const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+    return Math.max(200, Math.round(baseDelay + z * stdDev));
+}
+
+// Get valid moves for an AI player
+interface ValidMove {
+    sourcePile: 'blitz' | 'post' | 'wood';
+    sourceIndex: number;
+    targetType: 'dutch' | 'post';
+    targetIndex: number;
+    priority: number;
+    card: Card;
+}
+
+function getTopCard(player: PlayerState, pile: 'blitz' | 'post' | 'wood', index: number): Card | null {
+    if (pile === 'blitz') {
+        return player.blitzPile.length > 0 ? player.blitzPile[player.blitzPile.length - 1] : null;
+    } else if (pile === 'wood') {
+        return player.woodPile.length > 0 ? player.woodPile[player.woodPile.length - 1] : null;
+    } else {
+        const postPile = player.postPiles[index];
+        return postPile && postPile.length > 0 ? postPile[postPile.length - 1] : null;
+    }
+}
+
+function canPlayToDutch(card: Card, dutchPiles: SharedGameState['dutchPiles'], targetIndex: number): boolean {
+    if (targetIndex === -1) {
+        // Starting new pile - must be a 1
+        return card.number === 1;
+    }
+    const pile = dutchPiles[targetIndex];
+    if (!pile || pile.cards.length === 0) return false;
+    const topCard = pile.cards[pile.cards.length - 1];
+    return topCard.color === card.color && topCard.number === card.number - 1;
+}
+
+function canPlayToPost(card: Card, player: PlayerState, targetIndex: number): boolean {
+    const targetPile = player.postPiles[targetIndex];
+    if (!targetPile || targetPile.length === 0) return true; // Empty pile, any card goes
+    const topCard = targetPile[targetPile.length - 1];
+    // Must be opposite gender and one lower
+    const cardGender = (card.color === 'red' || card.color === 'blue') ? 'boy' : 'girl';
+    const topGender = (topCard.color === 'red' || topCard.color === 'blue') ? 'boy' : 'girl';
+    return cardGender !== topGender && card.number === topCard.number - 1;
+}
+
+function getValidMovesForAI(state: SharedGameState, playerId: string): ValidMove[] {
+    const player = state.players.find(p => p.id === playerId);
+    if (!player) return [];
+
+    const moves: ValidMove[] = [];
+    const sourcePiles: Array<{ pile: 'blitz' | 'post' | 'wood'; index: number }> = [
+        { pile: 'blitz', index: 0 },
+        { pile: 'wood', index: 0 },
+        { pile: 'post', index: 0 },
+        { pile: 'post', index: 1 },
+        { pile: 'post', index: 2 },
+    ];
+
+    for (const { pile, index } of sourcePiles) {
+        const card = getTopCard(player, pile, index);
+        if (!card) continue;
+
+        // Can play to existing Dutch piles?
+        for (let i = 0; i < state.dutchPiles.length; i++) {
+            if (canPlayToDutch(card, state.dutchPiles, i)) {
+                const priority = pile === 'blitz' ? 100 : pile === 'wood' ? 50 : 30;
+                moves.push({ sourcePile: pile, sourceIndex: index, targetType: 'dutch', targetIndex: i, priority, card });
+            }
+        }
+
+        // Can start new Dutch pile?
+        if (card.number === 1 && state.dutchPiles.length < 26) {
+            const priority = pile === 'blitz' ? 110 : pile === 'wood' ? 60 : 40;
+            moves.push({ sourcePile: pile, sourceIndex: index, targetType: 'dutch', targetIndex: -1, priority, card });
+        }
+
+        // Can play to post piles? (only from blitz/wood)
+        if (pile !== 'post') {
+            for (let i = 0; i < 3; i++) {
+                if (canPlayToPost(card, player, i)) {
+                    const priority = pile === 'blitz' ? 20 : 10;
+                    moves.push({ sourcePile: pile, sourceIndex: index, targetType: 'post', targetIndex: i, priority, card });
+                }
+            }
+        }
+    }
+
+    // Sort by priority descending
+    moves.sort((a, b) => b.priority - a.priority);
+    return moves;
+}
+
+function executeAIMoveOnState(state: SharedGameState, playerId: string, move: ValidMove): SharedGameState | null {
+    const playerIndex = state.players.findIndex(p => p.id === playerId);
+    if (playerIndex === -1) return null;
+
+    const player = { ...state.players[playerIndex] };
+    const newPlayers = [...state.players];
+    newPlayers[playerIndex] = player;
+
+    // Remove card from source
+    let card: Card | undefined;
+    if (move.sourcePile === 'blitz') {
+        player.blitzPile = [...player.blitzPile];
+        card = player.blitzPile.pop();
+    } else if (move.sourcePile === 'wood') {
+        player.woodPile = [...player.woodPile];
+        card = player.woodPile.pop();
+    } else {
+        player.postPiles = player.postPiles.map((p, i) => i === move.sourceIndex ? [...p] : p);
+        card = player.postPiles[move.sourceIndex].pop();
+    }
+
+    if (!card) return null;
+
+    let newDutchPiles = state.dutchPiles;
+    let newNextDutchLetter = state.nextDutchLetter;
+
+    if (move.targetType === 'dutch') {
+        if (move.targetIndex === -1) {
+            // Start new Dutch pile
+            newDutchPiles = [...state.dutchPiles, {
+                id: `dutch-${newNextDutchLetter}`,
+                letter: newNextDutchLetter,
+                cards: [card],
+                color: card.color,
+                isComplete: false,
+            }];
+            newNextDutchLetter = String.fromCharCode(newNextDutchLetter.charCodeAt(0) + 1);
+        } else {
+            // Add to existing pile
+            newDutchPiles = state.dutchPiles.map((pile, i) => {
+                if (i === move.targetIndex) {
+                    const newCards = [...pile.cards, card!];
+                    return { ...pile, cards: newCards, isComplete: newCards.length >= 10 };
+                }
+                return pile;
+            });
+        }
+        player.cardsPlayedToDutch = (player.cardsPlayedToDutch || 0) + 1;
+    } else {
+        // Play to post pile
+        player.postPiles = player.postPiles.map((p, i) =>
+            i === move.targetIndex ? [...p, card!] : p
+        );
+    }
+
+    return {
+        ...state,
+        players: newPlayers,
+        dutchPiles: newDutchPiles,
+        nextDutchLetter: newNextDutchLetter,
+        lastActionTimestamp: Date.now(),
+    };
+}
+
+function flipToWoodForAI(state: SharedGameState, playerId: string): SharedGameState | null {
+    const playerIndex = state.players.findIndex(p => p.id === playerId);
+    if (playerIndex === -1) return null;
+
+    const player = { ...state.players[playerIndex] };
+    const newPlayers = [...state.players];
+    newPlayers[playerIndex] = player;
+
+    // Copy arrays
+    player.hand = [...player.hand];
+    player.woodPile = [...player.woodPile];
+
+    if (player.hand.length === 0) {
+        // Reshuffle wood pile back into hand
+        if (player.woodPile.length === 0) return null;
+        player.hand = [...player.woodPile].reverse();
+        player.woodPile = [];
+    }
+
+    // Flip 3 cards (or remaining)
+    const cardsToFlip = Math.min(3, player.hand.length);
+    for (let i = 0; i < cardsToFlip; i++) {
+        const card = player.hand.pop();
+        if (card) player.woodPile.push(card);
+    }
+
+    return {
+        ...state,
+        players: newPlayers,
+        lastActionTimestamp: Date.now(),
+    };
+}
+
+// Shuffle all hands for stuck situations
+function shuffleAllHandsOnState(state: SharedGameState): SharedGameState {
+    const newPlayers = state.players.map(player => {
+        const newPlayer = { ...player };
+        // Combine hand and wood pile
+        const allCards = [...player.hand, ...player.woodPile];
+        // Shuffle
+        for (let i = allCards.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [allCards[i], allCards[j]] = [allCards[j], allCards[i]];
+        }
+        newPlayer.hand = allCards;
+        newPlayer.woodPile = [];
+        return newPlayer;
+    });
+
+    return {
+        ...state,
+        players: newPlayers,
+        lastActionTimestamp: Date.now(),
+    };
+}
+
+// Start AI for all bot players in a room
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function startAIForRoom(roomId: string, room: Room, io: any): void {
+    // Stop any existing AI for this room
+    stopAIForRoom(roomId);
+
+    const aiPlayers = room.players.filter(p => p.isAI);
+    if (aiPlayers.length === 0) return;
+
+    const difficulty = AI_DIFFICULTY[room.gameSettings?.aiDifficulty || 'normal'];
+    const intervals: NodeJS.Timeout[] = [];
+
+    for (const aiPlayer of aiPlayers) {
+        const runAITurn = () => {
+            const gameState = gameStates.get(roomId);
+            if (!gameState || gameState.phase !== 'playing') {
+                stopAIForRoom(roomId);
+                return;
+            }
+
+            // Skip AI action if room is paused
+            if (pausedRooms.has(roomId)) {
+                // Reschedule for later
+                const delay = 500;
+                const timeout = setTimeout(runAITurn, delay);
+                const roomIntervals = aiIntervals.get(roomId) || [];
+                const playerIdx = aiPlayers.indexOf(aiPlayer);
+                roomIntervals[playerIdx] = timeout;
+                aiIntervals.set(roomId, roomIntervals);
+                return;
+            }
+
+            const moves = getValidMovesForAI(gameState, aiPlayer.id);
+
+            let newState: SharedGameState | null = null;
+            let actionType: string = 'flipToWood';
+
+            if (moves.length > 0) {
+                // Execute best move
+                const move = moves[0];
+                newState = executeAIMoveOnState(gameState, aiPlayer.id, move);
+                actionType = move.targetType === 'dutch' ? 'playToDutch' : 'playToPost';
+            } else {
+                // No moves available, flip cards
+                newState = flipToWoodForAI(gameState, aiPlayer.id);
+            }
+
+            if (newState) {
+                gameStates.set(roomId, newState);
+
+                // Broadcast state update
+                io.to(roomId).emit('message', { type: 'gameStateSync', gameState: newState } as ServerMessage);
+
+                // Broadcast the action
+                io.to(roomId).emit('message', {
+                    type: 'gameAction',
+                    action: {
+                        type: actionType,
+                        playerId: aiPlayer.id,
+                        timestamp: Date.now(),
+                    }
+                } as ServerMessage);
+
+                // Check for blitz (round win)
+                const updatedPlayer = newState.players.find(p => p.id === aiPlayer.id);
+                if (updatedPlayer && updatedPlayer.blitzPile.length === 0) {
+                    // AI won the round!
+                    const finalState: SharedGameState = {
+                        ...newState,
+                        phase: 'roundEnd',
+                        roundWinner: aiPlayer.id,
+                    };
+                    gameStates.set(roomId, finalState);
+                    io.to(roomId).emit('message', { type: 'gameStateSync', gameState: finalState } as ServerMessage);
+                    stopAIForRoom(roomId);
+                    return;
+                }
+            }
+
+            // Schedule next action
+            const is1Card = moves.length > 0 && moves[0].card.number === 1 && moves[0].targetType === 'dutch';
+            let baseDelay: number;
+            if (moves.length === 0) {
+                baseDelay = difficulty.averageDelay * 0.4;  // Flip faster
+            } else if (is1Card) {
+                baseDelay = Math.min(2000, difficulty.averageDelay * 0.2);  // 1 cards very fast
+            } else {
+                baseDelay = difficulty.averageDelay;
+            }
+            const delay = getAIDelay(baseDelay, difficulty.delayStdDev * 0.5);
+
+            const timeout = setTimeout(runAITurn, delay);
+            // Update the interval for this AI player
+            const roomIntervals = aiIntervals.get(roomId) || [];
+            const playerIdx = aiPlayers.indexOf(aiPlayer);
+            roomIntervals[playerIdx] = timeout;
+            aiIntervals.set(roomId, roomIntervals);
+        };
+
+        // Start with initial delay
+        const initialDelay = getAIDelay(difficulty.averageDelay, difficulty.delayStdDev);
+        const timeout = setTimeout(runAITurn, initialDelay);
+        intervals.push(timeout);
+    }
+
+    aiIntervals.set(roomId, intervals);
+}
+
+function stopAIForRoom(roomId: string): void {
+    const intervals = aiIntervals.get(roomId);
+    if (intervals) {
+        for (const timeout of intervals) {
+            clearTimeout(timeout);
+        }
+        aiIntervals.delete(roomId);
+    }
 }
 
 app.prepare().then(() => {
@@ -175,7 +523,7 @@ app.prepare().then(() => {
                         players: [player],
                         maxPlayers: 4,
                         createdAt: Date.now(),
-                        gameSettings: {
+                        gameSettings: msg.gameSettings || {
                             noTypingMode: false,
                             aiDifficulty: 'normal',
                         },
@@ -378,6 +726,9 @@ app.prepare().then(() => {
 
                     io.to(currentRoomId).emit('message', { type: 'gameStarted', gameState } as ServerMessage);
 
+                    // Start AI players
+                    startAIForRoom(currentRoomId, room, io);
+
                     // Broadcast updated room list
                     io.emit('message', {
                         type: 'roomList',
@@ -387,9 +738,72 @@ app.prepare().then(() => {
                 }
 
                 case 'gameAction': {
-                    if (!currentRoomId) return;
+                    if (!currentRoomId || !currentPlayerId) return;
 
-                    // Broadcast action to all players in room
+                    const gameState = gameStates.get(currentRoomId);
+                    if (!gameState || gameState.phase !== 'playing') return;
+
+                    const action = msg.action;
+                    let newState: SharedGameState | null = null;
+
+                    // Apply the action to server state
+                    if (action.type === 'flipToWood') {
+                        newState = flipToWoodForAI(gameState, action.playerId);
+                    } else if (action.type === 'playToDutch' || action.type === 'startDutchPile') {
+                        // Find valid move and execute it
+                        const player = gameState.players.find(p => p.id === action.playerId);
+                        if (player && action.sourcePile && action.targetIndex !== undefined) {
+                            const move: ValidMove = {
+                                sourcePile: action.sourcePile as 'blitz' | 'post' | 'wood',
+                                sourceIndex: action.sourceIndex || 0,
+                                targetType: 'dutch',
+                                targetIndex: action.targetIndex,
+                                priority: 0,
+                                card: getTopCard(player, action.sourcePile as 'blitz' | 'post' | 'wood', action.sourceIndex || 0)!,
+                            };
+                            newState = executeAIMoveOnState(gameState, action.playerId, move);
+                        }
+                    } else if (action.type === 'playToPost') {
+                        const player = gameState.players.find(p => p.id === action.playerId);
+                        if (player && action.sourcePile && action.targetIndex !== undefined) {
+                            const move: ValidMove = {
+                                sourcePile: action.sourcePile as 'blitz' | 'post' | 'wood',
+                                sourceIndex: action.sourceIndex || 0,
+                                targetType: 'post',
+                                targetIndex: action.targetIndex,
+                                priority: 0,
+                                card: getTopCard(player, action.sourcePile as 'blitz' | 'post' | 'wood', action.sourceIndex || 0)!,
+                            };
+                            newState = executeAIMoveOnState(gameState, action.playerId, move);
+                        }
+                    } else if (action.type === 'blitz') {
+                        // Player called blitz - they won!
+                        newState = {
+                            ...gameState,
+                            phase: 'roundEnd',
+                            roundWinner: action.playerId,
+                            lastActionTimestamp: Date.now(),
+                        };
+                    }
+
+                    if (newState) {
+                        // Check for blitz (round win)
+                        const updatedPlayer = newState.players.find(p => p.id === action.playerId);
+                        if (updatedPlayer && updatedPlayer.blitzPile.length === 0 && newState.phase !== 'roundEnd') {
+                            newState = {
+                                ...newState,
+                                phase: 'roundEnd',
+                                roundWinner: action.playerId,
+                            };
+                            stopAIForRoom(currentRoomId);
+                        }
+
+                        gameStates.set(currentRoomId, newState);
+                        // Broadcast updated state to all players
+                        io.to(currentRoomId).emit('message', { type: 'gameStateSync', gameState: newState } as ServerMessage);
+                    }
+
+                    // Also broadcast the action for any listeners
                     io.to(currentRoomId).emit('message', { type: 'gameAction', action: msg.action } as ServerMessage);
                     break;
                 }
@@ -427,6 +841,36 @@ app.prepare().then(() => {
 
                     gameStates.set(currentRoomId, newGameState);
                     io.to(currentRoomId).emit('message', { type: 'gameStarted', gameState: newGameState } as ServerMessage);
+
+                    // Start AI players for the new round
+                    startAIForRoom(currentRoomId, room, io);
+                    break;
+                }
+
+                case 'shuffleHands': {
+                    if (!currentRoomId) return;
+
+                    const gameState = gameStates.get(currentRoomId);
+                    if (!gameState || gameState.phase !== 'playing') return;
+
+                    const newGameState = shuffleAllHandsOnState(gameState);
+                    gameStates.set(currentRoomId, newGameState);
+
+                    io.to(currentRoomId).emit('message', { type: 'gameStateSync', gameState: newGameState } as ServerMessage);
+                    break;
+                }
+
+                case 'pauseGame': {
+                    if (!currentRoomId) return;
+                    pausedRooms.add(currentRoomId);
+                    io.to(currentRoomId).emit('message', { type: 'gamePaused', pausedBy: currentPlayerId } as ServerMessage);
+                    break;
+                }
+
+                case 'resumeGame': {
+                    if (!currentRoomId) return;
+                    pausedRooms.delete(currentRoomId);
+                    io.to(currentRoomId).emit('message', { type: 'gameResumed' } as ServerMessage);
                     break;
                 }
             }

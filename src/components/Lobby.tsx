@@ -1,14 +1,19 @@
 'use client';
 
 import { Room, RoomPlayer } from '@/types/multiplayer';
-import { useEffect, useState } from 'react';
+import { startTransition, useEffect, useRef, useState } from 'react';
+
+interface GameSettings {
+    noTypingMode: boolean;
+    aiDifficulty: 'easy' | 'normal' | 'hard';
+}
 
 interface LobbyProps {
     isConnected: boolean;
     playerId: string | null;
     currentRoom: Room | null;
     availableRooms: Room[];
-    onCreateRoom: (playerName: string, roomName: string) => void;
+    onCreateRoom: (playerName: string, roomName: string, settings: GameSettings) => void;
     onJoinRoom: (roomId: string, playerName: string) => void;
     onLeaveRoom: () => void;
     onSetReady: (ready: boolean) => void;
@@ -25,6 +30,16 @@ const SYMBOL_EMOJIS: Record<string, string> = {
     plow: '🚜',
     pump: '⛽',
 };
+
+// Connection status indicator - defined outside to avoid recreation
+function ConnectionStatusIndicator({ isConnected }: { isConnected: boolean }) {
+    return (
+        <div className={`flex items-center gap-2 text-sm ${isConnected ? 'text-green-400' : 'text-red-400'}`}>
+            <div className={`w-2 h-2 rounded-full ${isConnected ? 'bg-green-400' : 'bg-red-400'}`} />
+            {isConnected ? 'Connected' : 'Connecting...'}
+        </div>
+    );
+}
 
 export function Lobby({
     isConnected,
@@ -45,11 +60,21 @@ export function Lobby({
     const [roomName, setRoomName] = useState('');
     const [view, setView] = useState<'main' | 'create' | 'join' | 'room'>('main');
     const [error, setError] = useState<string | null>(null);
+    const [noTypingMode, setNoTypingMode] = useState(false);
+    const [aiDifficulty, setAiDifficulty] = useState<'easy' | 'normal' | 'hard'>('normal');
+    const initializedRef = useRef(false);
 
-    // Load saved player name
+    // Load saved player name - use ref to only run once
     useEffect(() => {
-        const saved = localStorage.getItem('dutchBlitzPlayerName');
-        if (saved) setPlayerName(saved);
+        if (!initializedRef.current) {
+            initializedRef.current = true;
+            const saved = localStorage.getItem('dutchBlitzPlayerName');
+            if (saved) {
+                startTransition(() => {
+                    setPlayerName(saved);
+                });
+            }
+        }
     }, []);
 
     // Save player name
@@ -62,8 +87,10 @@ export function Lobby({
     // Switch to room view when joining a room
     useEffect(() => {
         if (currentRoom) {
-            setView('room');
-            setError(null);
+            startTransition(() => {
+                setView('room');
+                setError(null);
+            });
         }
     }, [currentRoom]);
 
@@ -72,7 +99,10 @@ export function Lobby({
             setError('Please enter your name');
             return;
         }
-        onCreateRoom(playerName.trim(), roomName.trim() || `${playerName}'s Game`);
+        onCreateRoom(playerName.trim(), roomName.trim() || `${playerName}'s Game`, {
+            noTypingMode,
+            aiDifficulty,
+        });
     };
 
     const handleJoinRoom = (roomId: string) => {
@@ -87,14 +117,6 @@ export function Lobby({
     const isHost = currentPlayer?.isHost ?? false;
     const allReady = currentRoom?.players.every(p => p.isReady || p.isAI) ?? false;
     const canStart = isHost && currentRoom && currentRoom.players.length >= 2 && allReady;
-
-    // Connection status indicator
-    const ConnectionStatus = () => (
-        <div className={`flex items-center gap-2 text-sm ${isConnected ? 'text-green-400' : 'text-red-400'}`}>
-            <div className={`w-2 h-2 rounded-full ${isConnected ? 'bg-green-400' : 'bg-red-400'}`} />
-            {isConnected ? 'Connected' : 'Connecting...'}
-        </div>
-    );
 
     // Main menu
     if (view === 'main') {
@@ -162,7 +184,7 @@ export function Lobby({
                     </div>
 
                     <div className="mt-6 flex justify-center">
-                        <ConnectionStatus />
+                        <ConnectionStatusIndicator isConnected={isConnected} />
                     </div>
                 </div>
             </div>
@@ -198,6 +220,52 @@ export function Lobby({
                             />
                         </div>
 
+                        {/* Game Settings */}
+                        <div className="border-t border-gray-600 pt-4">
+                            <h3 className="text-sm font-semibold text-gray-300 mb-3">Game Settings</h3>
+
+                            {/* Typing Mode Toggle */}
+                            <div className="flex items-center justify-between mb-4">
+                                <div>
+                                    <label className="text-sm text-gray-300">Spacebar Mode</label>
+                                    <p className="text-xs text-gray-500">Press spacebar instead of typing</p>
+                                </div>
+                                <button
+                                    onClick={() => setNoTypingMode(!noTypingMode)}
+                                    className={`relative w-12 h-6 rounded-full transition-colors ${noTypingMode ? 'bg-yellow-500' : 'bg-gray-600'
+                                        }`}
+                                >
+                                    <div
+                                        className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-transform ${noTypingMode ? 'translate-x-7' : 'translate-x-1'
+                                            }`}
+                                    />
+                                </button>
+                            </div>
+
+                            {/* AI Difficulty */}
+                            <div>
+                                <label className="block text-sm text-gray-300 mb-2">AI Difficulty</label>
+                                <div className="flex gap-2">
+                                    {(['easy', 'normal', 'hard'] as const).map((diff) => (
+                                        <button
+                                            key={diff}
+                                            onClick={() => setAiDifficulty(diff)}
+                                            className={`flex-1 py-2 px-3 rounded-lg text-sm font-medium transition-colors ${aiDifficulty === diff
+                                                    ? diff === 'easy'
+                                                        ? 'bg-green-600 text-white'
+                                                        : diff === 'normal'
+                                                            ? 'bg-yellow-500 text-black'
+                                                            : 'bg-red-600 text-white'
+                                                    : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                                                }`}
+                                        >
+                                            {diff.charAt(0).toUpperCase() + diff.slice(1)}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+
                         {error && (
                             <p className="text-red-400 text-sm">{error}</p>
                         )}
@@ -212,7 +280,7 @@ export function Lobby({
                     </div>
 
                     <div className="mt-6 flex justify-center">
-                        <ConnectionStatus />
+                        <ConnectionStatusIndicator isConnected={isConnected} />
                     </div>
                 </div>
             </div>
@@ -282,7 +350,7 @@ export function Lobby({
                     </div>
 
                     <div className="mt-6 flex justify-center">
-                        <ConnectionStatus />
+                        <ConnectionStatusIndicator isConnected={isConnected} />
                     </div>
                 </div>
             </div>
@@ -311,6 +379,16 @@ export function Lobby({
                             Leave
                         </button>
                     </div>
+
+                    {/* Game settings display */}
+                    {currentRoom.gameSettings && (
+                        <div className="bg-gray-700/50 rounded-lg p-3 mb-4 text-sm">
+                            <div className="flex gap-4 text-gray-300">
+                                <span>Mode: {currentRoom.gameSettings.noTypingMode ? '⌨️ Spacebar' : '⌨️ Typing'}</span>
+                                <span>AI: {currentRoom.gameSettings.aiDifficulty}</span>
+                            </div>
+                        </div>
+                    )}
 
                     {/* Share link */}
                     <div className="bg-gray-700 rounded-lg p-3 mb-6">
@@ -369,8 +447,8 @@ export function Lobby({
                             <button
                                 onClick={() => onSetReady(!currentPlayer.isReady)}
                                 className={`w-full py-3 font-bold rounded-lg transition-colors ${currentPlayer.isReady
-                                        ? 'bg-green-600 hover:bg-green-500 text-white'
-                                        : 'bg-gray-600 hover:bg-gray-500 text-white'
+                                    ? 'bg-green-600 hover:bg-green-500 text-white'
+                                    : 'bg-gray-600 hover:bg-gray-500 text-white'
                                     }`}
                             >
                                 {currentPlayer.isReady ? '✓ Ready!' : 'Click when Ready'}
@@ -393,7 +471,7 @@ export function Lobby({
                     </div>
 
                     <div className="mt-6 flex justify-center">
-                        <ConnectionStatus />
+                        <ConnectionStatusIndicator isConnected={isConnected} />
                     </div>
                 </div>
             </div>
