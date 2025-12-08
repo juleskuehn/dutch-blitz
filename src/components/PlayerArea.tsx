@@ -2,7 +2,7 @@
 
 import { PlayerPosition, PlayerState } from '@/types/game';
 import { useEffect, useRef, useState } from 'react';
-import { Card, CardBack, MessyStackedPile } from './Card';
+import { Card, CardBack, PileDepth } from './Card';
 
 
 interface PlayerAreaProps {
@@ -108,11 +108,13 @@ export function PlayerArea({
                     <div className="absolute -top-1 -left-1 z-10 bg-red-600 text-white text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">
                         {player.blitzPile.length}
                     </div>
-                    {blitzTopCard ? (
-                        <Card card={blitzTopCard} />
-                    ) : (
-                        <Card label="Empty" />
-                    )}
+                    <PileDepth count={player.blitzPile.length} maxDepth={3}>
+                        {blitzTopCard ? (
+                            <Card card={blitzTopCard} />
+                        ) : (
+                            <Card label="Empty" />
+                        )}
+                    </PileDepth>
                 </div>
             </div>
         );
@@ -167,19 +169,21 @@ export function PlayerArea({
             {/* Blitz pile (with depth visualization) */}
             <div className="flex flex-col items-center">
                 <span className="text-xs text-gray-400 mb-1">BLITZ (1)</span>
-                <MessyStackedPile
-                    count={player.blitzPile.length}
-                    seed={1}
-                    badge={{ value: player.blitzPile.length, color: 'red' }}
-                >
-                    <Card
-                        card={blitzTopCard || undefined}
-                        selected={isSelected('blitz', 0)}
-                        hinted={isHinted('blitz')}
-                        onClick={() => handleClick('blitz', 0)}
-                        label="Empty!"
-                    />
-                </MessyStackedPile>
+                <div className="relative">
+                    {/* Badge */}
+                    <div className="absolute -top-2 -right-2 z-10 bg-red-600 text-white text-sm font-bold rounded-full w-6 h-6 flex items-center justify-center">
+                        {player.blitzPile.length}
+                    </div>
+                    <PileDepth count={player.blitzPile.length}>
+                        <Card
+                            card={blitzTopCard || undefined}
+                            selected={isSelected('blitz', 0)}
+                            hinted={isHinted('blitz')}
+                            onClick={() => handleClick('blitz', 0)}
+                            label="Empty!"
+                        />
+                    </PileDepth>
+                </div>
             </div>
 
             {/* Divider */}
@@ -266,17 +270,21 @@ export function PlayerArea({
             {/* Hand (face down) */}
             <div className="flex flex-col items-center">
                 <span className="text-xs text-gray-400 mb-1">HAND</span>
-                <MessyStackedPile
-                    count={player.hand.length}
-                    seed={99}
-                    badge={player.hand.length > 0 ? { value: player.hand.length, color: 'blue' } : undefined}
-                >
-                    {player.hand.length > 0 ? (
-                        <CardBack />
-                    ) : (
-                        <Card label="Empty" />
+                <div className="relative">
+                    {/* Badge */}
+                    {player.hand.length > 0 && (
+                        <div className="absolute -top-2 -right-2 z-10 bg-blue-600 text-white text-sm font-bold rounded-full w-6 h-6 flex items-center justify-center">
+                            {player.hand.length}
+                        </div>
                     )}
-                </MessyStackedPile>
+                    <PileDepth count={player.hand.length}>
+                        {player.hand.length > 0 ? (
+                            <CardBack />
+                        ) : (
+                            <Card label="Empty" />
+                        )}
+                    </PileDepth>
+                </div>
             </div>
         </div>
     );

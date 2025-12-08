@@ -120,6 +120,53 @@ export function CardBack({ small = false }: { small?: boolean }) {
     );
 }
 
+// Clean pile depth component - shows subtle card edge depth based on count
+interface PileDepthProps {
+    count: number;
+    children: React.ReactNode;
+    maxDepth?: number;
+    small?: boolean;
+}
+
+export function PileDepth({ count, children, maxDepth = 5, small = false }: PileDepthProps) {
+    // Calculate depth layers (max 5 visible layers)
+    const depthCount = Math.min(Math.max(count - 1, 0), maxDepth);
+    const cardSize = small ? { w: 48, h: 64 } : { w: 64, h: 96 };
+
+    if (depthCount === 0) {
+        return <>{children}</>;
+    }
+
+    return (
+        <div
+            className="relative"
+            style={{
+                paddingBottom: `${depthCount * 2}px`,
+                paddingRight: `${depthCount * 2}px`,
+            }}
+        >
+            {/* Depth layers - subtle card edges behind the main card */}
+            {Array.from({ length: depthCount }).map((_, i) => (
+                <div
+                    key={`depth-${i}`}
+                    className="absolute rounded-lg bg-gray-600 border border-gray-500 shadow-sm"
+                    style={{
+                        width: cardSize.w,
+                        height: cardSize.h,
+                        top: `${(depthCount - i) * 2}px`,
+                        left: `${(depthCount - i) * 2}px`,
+                        zIndex: i,
+                    }}
+                />
+            ))}
+            {/* Main card on top */}
+            <div className="relative" style={{ zIndex: depthCount + 1 }}>
+                {children}
+            </div>
+        </div>
+    );
+}
+
 // Generate random but stable rotations for stack depth visualization
 const getStackRotation = (index: number, seed: number) => {
     const hash = (index * 7 + seed * 13) % 11;

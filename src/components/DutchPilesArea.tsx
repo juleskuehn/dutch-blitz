@@ -2,7 +2,7 @@
 
 import { DutchPile as DutchPileType } from '@/types/game';
 import { useEffect, useRef, useState } from 'react';
-import { Card, MessyStackedPile } from './Card';
+import { Card, PileDepth } from './Card';
 
 interface DutchPilesAreaProps {
     dutchPiles: DutchPileType[];
@@ -100,12 +100,12 @@ export function DutchPilesArea({
                                             }}
                                         />
                                     )}
-                                    <MessyStackedPile count={pile.cards.length} seed={index + 100}>
+                                    <PileDepth count={pile.cards.length}>
                                         <Card
                                             card={topCard}
                                             selected={isSelected}
                                         />
-                                    </MessyStackedPile>
+                                    </PileDepth>
                                 </div>
 
                                 {isComplete && (
