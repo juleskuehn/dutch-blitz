@@ -127,12 +127,20 @@ export function Card({
 }
 
 // Card back for deck/hand visualization
-export function CardBack({ small = false }: { small?: boolean }) {
+interface CardBackProps {
+    small?: boolean;
+    draggable?: boolean;
+    onDragStart?: (e: DragEvent<HTMLDivElement>) => void;
+}
+
+export function CardBack({ small = false, draggable = false, onDragStart }: CardBackProps) {
     const baseSize = small ? 'w-12 h-16' : 'w-16 h-24';
 
     return (
         <div
-            className={`${baseSize} rounded-lg border-2 bg-gradient-to-br from-amber-700 to-amber-900 border-amber-600 shadow-md flex items-center justify-center`}
+            className={`${baseSize} rounded-lg border-2 bg-gradient-to-br from-amber-700 to-amber-900 border-amber-600 shadow-md flex items-center justify-center ${draggable ? 'cursor-grab active:cursor-grabbing' : ''}`}
+            draggable={draggable}
+            onDragStart={onDragStart}
         >
             <div className="w-10 h-14 border border-amber-500 rounded flex items-center justify-center bg-amber-800/50">
                 <span className="text-amber-400 text-2xl">🎴</span>

@@ -127,9 +127,9 @@ export function DutchPilesArea({
 
             {dutchPiles.length === 0 ? (
                 <div
-                    className={`text-gray-500 italic p-8 border-2 border-dashed rounded-lg transition-colors ${dragOverNew
-                            ? 'border-yellow-400 bg-yellow-500/20 text-yellow-300'
-                            : 'border-gray-600 hover:border-yellow-500 hover:bg-yellow-500/10'
+                    className={`text-gray-500 italic p-12 border-2 border-dashed rounded-lg transition-colors ${dragOverNew
+                        ? 'border-yellow-400 bg-yellow-500/20 text-yellow-300'
+                        : 'border-gray-600 hover:border-yellow-500 hover:bg-yellow-500/10'
                         }`}
                     onDrop={handleNewPileDrop}
                     onDragOver={handleDragOver}
@@ -139,7 +139,7 @@ export function DutchPilesArea({
                     Drag a 1 here to start a Dutch pile
                 </div>
             ) : (
-                <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-3 justify-items-center">
+                <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-4 justify-items-center p-2">
                     {dutchPiles.map((pile, index) => {
                         const topCard = pile.cards[pile.cards.length - 1];
                         const isSelected = selectedTarget === index;
@@ -149,8 +149,8 @@ export function DutchPilesArea({
                         return (
                             <div
                                 key={pile.id}
-                                className={`flex flex-col items-center ${isComplete ? 'opacity-50' : ''} ${dragOverIndex === index ? 'scale-110' : ''
-                                    } transition-transform`}
+                                className={`flex flex-col items-center p-2 rounded-lg ${isComplete ? 'opacity-50' : ''} ${dragOverIndex === index ? 'scale-110 bg-yellow-500/20' : 'hover:bg-gray-700/30'
+                                    } transition-all cursor-pointer`}
                                 onClick={() => onSelectPile?.(index)}
                                 onDrop={(e) => handleDrop(e, index)}
                                 onDragOver={handleDragOver}

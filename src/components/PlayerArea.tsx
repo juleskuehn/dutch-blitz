@@ -15,6 +15,7 @@ interface PlayerAreaProps {
     hintedPiles?: Set<string>; // 'blitz', 'post-0', 'post-1', 'post-2', 'wood'
     onDragStart?: (pile: PileType, index: number) => void;
     onDropOnPost?: (targetIndex: number, sourcePile: PileType, sourceIndex: number) => void;
+    onFlipToWood?: () => void; // Called when dragging from hand to wood pile
 }
 
 export function PlayerArea({
@@ -27,6 +28,7 @@ export function PlayerArea({
     hintedPiles,
     onDragStart,
     onDropOnPost,
+    onFlipToWood,
 }: PlayerAreaProps) {
     const isRotated = position === 'top';
     const isVertical = position === 'left' || position === 'right';
@@ -90,6 +92,24 @@ export function PlayerArea({
     const handleDragOver = (e: React.DragEvent) => {
         e.preventDefault();
         e.dataTransfer.dropEffect = 'move';
+    };
+
+    const [dragOverWood, setDragOverWood] = useState(false);
+
+    const handleWoodDrop = (e: React.DragEvent) => {
+        e.preventDefault();
+        setDragOverWood(false);
+        if (!isCurrentPlayer || !onFlipToWood) return;
+        try {
+            const rawData = e.dataTransfer.getData('text/plain');
+            const data = JSON.parse(rawData);
+            // Only accept drops from hand pile
+            if (data.pile === 'hand') {
+                onFlipToWood();
+            }
+        } catch (err) {
+            console.error('Wood drop error:', err);
+        }
     };
 
     // Track blitz pile changes for animation (opponents only)
@@ -291,7 +311,14 @@ export function PlayerArea({
             <div className="flex flex-col items-center">
                 <span className="text-xs text-gray-400 mb-1">WOOD (0)</span>
                 {/* Fixed width container for 3 fanned cards: base card (64px) + 2 offsets (48px) = 112px */}
-                <div className="relative w-32 h-24">
+                <div
+                    className={`relative w-32 h-24 rounded-lg transition-colors ${dragOverWood ? 'bg-yellow-500/20 ring-2 ring-yellow-400' : ''
+                        }`}
+                    onDrop={handleWoodDrop}
+                    onDragOver={handleDragOver}
+                    onDragEnter={() => setDragOverWood(true)}
+                    onDragLeave={() => setDragOverWood(false)}
+                >
                     {woodPileVisible.length === 0 ? (
                         /* Empty placeholder - same position as first card would be */
                         <div className="absolute left-0">
@@ -319,7 +346,7 @@ export function PlayerArea({
                 </div>
             </div>
 
-            {/* Hand (face down) */}
+            {/* Hand (face down) - draggable to wood pile */}
             <div className="flex flex-col items-center">
                 <span className="text-xs text-gray-400 mb-1">HAND</span>
                 <div className="relative">
@@ -331,7 +358,13 @@ export function PlayerArea({
                     )}
                     <PileDepth count={player.hand.length} seed={99}>
                         {player.hand.length > 0 ? (
-                            <CardBack />
+                            <CardBack
+                                draggable={isCurrentPlayer}
+                                onDragStart={(e) => {
+                                    e.dataTransfer.setData('text/plain', JSON.stringify({ pile: 'hand', index: 0 }));
+                                    e.dataTransfer.effectAllowed = 'move';
+                                }}
+                            />
                         ) : (
                             <Card label="Empty" />
                         )}

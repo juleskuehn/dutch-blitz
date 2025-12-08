@@ -14,9 +14,9 @@ import { TypingArea } from './TypingArea';
 type Difficulty = 'easy' | 'normal' | 'hard';
 
 const difficultyDelays: Record<Difficulty, { avg: number; stdDev: number }> = {
-    easy: { avg: 15000, stdDev: 3000 },
-    normal: { avg: 12000, stdDev: 2500 },
-    hard: { avg: 9000, stdDev: 2000 },
+    easy: { avg: 12000, stdDev: 2500 },
+    normal: { avg: 8000, stdDev: 1500 },
+    hard: { avg: 4000, stdDev: 800 },
 };
 
 const STUCK_TIMEOUT_MS = 30000; // 30 seconds
@@ -418,6 +418,7 @@ export function GameBoard() {
                             onDropOnPost={(targetIndex, sourcePile, sourceIndex) => {
                                 handleDragDrop(sourcePile, sourceIndex, 'post', targetIndex);
                             }}
+                            onFlipToWood={() => handleKeyPress(' ')}
                             typingArea={
                                 <TypingArea
                                     currentWord={currentWord}
