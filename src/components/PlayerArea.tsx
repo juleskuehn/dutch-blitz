@@ -73,19 +73,13 @@ export function PlayerArea({
     const handlePostDrop = (e: React.DragEvent, targetIndex: number) => {
         e.preventDefault();
         setDragOverPostIndex(null);
-        console.log('PlayerArea handlePostDrop called, targetIndex:', targetIndex);
-        if (!isCurrentPlayer || !onDropOnPost) {
-            console.log('Not current player or no handler', { isCurrentPlayer, hasHandler: !!onDropOnPost });
-            return;
-        }
+        if (!isCurrentPlayer || !onDropOnPost) return;
         try {
             const rawData = e.dataTransfer.getData('text/plain');
-            console.log('Raw post drop data:', rawData);
             const data = JSON.parse(rawData);
-            console.log('Parsed post drop data:', data);
             onDropOnPost(targetIndex, data.pile, data.index);
-        } catch (err) {
-            console.error('Post drop error:', err);
+        } catch {
+            // Invalid drop data - silently ignore
         }
     };
 
@@ -107,8 +101,8 @@ export function PlayerArea({
             if (data.pile === 'hand') {
                 onFlipToWood();
             }
-        } catch (err) {
-            console.error('Wood drop error:', err);
+        } catch {
+            // Invalid drop data - silently ignore
         }
     };
 

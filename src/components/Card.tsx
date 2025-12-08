@@ -50,11 +50,9 @@ export function Card({
     const fontSize = small ? 'text-lg' : 'text-2xl';
 
     const handleDragStart = (e: DragEvent<HTMLDivElement>) => {
-        console.log('Card handleDragStart', { draggable, dragData });
         if (draggable && dragData) {
             e.dataTransfer.setData('text/plain', JSON.stringify(dragData));
             e.dataTransfer.effectAllowed = 'move';
-            console.log('Set drag data:', JSON.stringify(dragData));
             onDragStart?.(e, dragData);
         }
     };

@@ -426,8 +426,14 @@ export function checkRoundWinner(state: GameState, humanTypedBlitz = false): str
     return null;
 }
 
+// Minimal interface for calculating round scores
+interface RoundScoreInput {
+    players: PlayerState[];
+    dutchPiles: DutchPile[];
+}
+
 // Calculate scores for the round
-export function calculateRoundScores(state: GameState): RoundScore[] {
+export function calculateRoundScores(state: RoundScoreInput): RoundScore[] {
     // Count cards in Dutch piles by symbol
     const dutchCardCounts: Record<DeckSymbol, number> = {
         carriage: 0,

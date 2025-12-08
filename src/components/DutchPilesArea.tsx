@@ -65,19 +65,13 @@ export function DutchPilesArea({
         e.preventDefault();
         e.stopPropagation(); // Prevent parent from also handling
         setDragOverIndex(null);
-        console.log('DutchPilesArea handleDrop called, targetIndex:', targetIndex);
-        if (!onDropOnDutch) {
-            console.log('No onDropOnDutch handler!');
-            return;
-        }
+        if (!onDropOnDutch) return;
         try {
             const rawData = e.dataTransfer.getData('text/plain');
-            console.log('Raw drop data:', rawData);
             const data = JSON.parse(rawData);
-            console.log('Parsed drop data:', data);
             onDropOnDutch(targetIndex, data.pile, data.index);
-        } catch (err) {
-            console.error('Drop error:', err);
+        } catch {
+            // Invalid drop data - silently ignore
         }
     };
 
@@ -98,19 +92,13 @@ export function DutchPilesArea({
     const handleNewPileDrop = (e: React.DragEvent) => {
         e.preventDefault();
         setDragOverNew(false);
-        console.log('DutchPilesArea handleNewPileDrop called');
-        if (!onDropOnDutch) {
-            console.log('No onDropOnDutch handler!');
-            return;
-        }
+        if (!onDropOnDutch) return;
         try {
             const rawData = e.dataTransfer.getData('text/plain');
-            console.log('Raw new pile drop data:', rawData);
             const data = JSON.parse(rawData);
-            console.log('Parsed new pile drop data:', data);
             onDropOnDutch(-1, data.pile, data.index); // -1 = new pile
-        } catch (err) {
-            console.error('New pile drop error:', err);
+        } catch {
+            // Invalid drop data - silently ignore
         }
     };
 

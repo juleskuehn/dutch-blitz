@@ -1,9 +1,10 @@
 'use client';
 
-import { calculateRoundScores, findValidDutchPile } from '@/lib/gameLogic';
+import { useCollisionFlash, useGameHints, useStuckDetection } from '@/hooks';
+import { calculateRoundScores } from '@/lib/gameLogic';
 import { useGameStore } from '@/lib/gameStore';
 import { soundManager } from '@/lib/sounds';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ControlsHelp } from './ControlsHelp';
 import { DutchPilesArea } from './DutchPilesArea';
 import { PlayerArea } from './PlayerArea';
@@ -25,12 +26,6 @@ export function GameBoard() {
     const [gameStarted, setGameStarted] = useState(false);
     const [showControls, setShowControls] = useState(true);
     const [currentDifficulty, setCurrentDifficulty] = useState<Difficulty>('easy');
-    const [hintedPiles, setHintedPiles] = useState<Set<string>>(new Set());
-    const [currentTime, setCurrentTime] = useState(() => Date.now());
-    const [dismissedAtMoveTime, setDismissedAtMoveTime] = useState<number | null>(null);
-    const [collisionFlash, setCollisionFlash] = useState(false);
-    const lastBoardStateRef = useRef<string>('');
-    const hintTimerRef = useRef<NodeJS.Timeout | null>(null);
 
     const {
         phase,
@@ -56,40 +51,27 @@ export function GameBoard() {
         shuffleHands,
     } = useGameStore();
 
-    // Set up interval to update current time for stuck detection
-    useEffect(() => {
-        if (phase !== 'playing') return;
+    // Use custom hooks for cleaner state management
+    const { collisionFlash, triggerCollisionFlash } = useCollisionFlash();
 
-        const interval = setInterval(() => {
-            setCurrentTime(Date.now());
-        }, 1000);
-        return () => clearInterval(interval);
-    }, [phase]);
+    const { hintedPiles } = useGameHints({
+        players,
+        dutchPiles,
+        phase,
+        difficulty: currentDifficulty,
+    });
 
-    // Calculate if we should show stuck popup
-    // Show if: playing, timeout exceeded, and not dismissed for this particular lastMoveTime
-    const timeSinceLastMove = currentTime - lastMoveTime;
-    const stuckPopupDismissed = dismissedAtMoveTime === lastMoveTime;
-    const showStuckPopup = phase === 'playing' &&
-        timeSinceLastMove >= STUCK_TIMEOUT_MS &&
-        !stuckPopupDismissed;
+    const { showStuckPopup, dismissStuckPopup } = useStuckDetection({
+        phase,
+        lastMoveTime,
+        timeoutMs: STUCK_TIMEOUT_MS,
+    });
 
     // Handle shuffle from stuck popup
     const handleShuffleHands = () => {
         shuffleHands();
-        setDismissedAtMoveTime(lastMoveTime);
+        dismissStuckPopup();
     };
-
-    // Handle dismiss stuck popup
-    const handleDismissStuck = () => {
-        setDismissedAtMoveTime(lastMoveTime);
-    };
-
-    // Handle collision (opponent took your spot)
-    const handleCollision = useCallback(() => {
-        setCollisionFlash(true);
-        setTimeout(() => setCollisionFlash(false), 300);
-    }, []);
 
     // Handle keyboard input
     const onKeyDown = useCallback(
@@ -126,94 +108,11 @@ export function GameBoard() {
     // Start game handler
     const handleStartGame = (playerName: string, difficulty: Difficulty, noTypingMode: boolean) => {
         setOnSound((sound) => soundManager.play(sound));
-        setOnCollision(handleCollision);
+        setOnCollision(triggerCollisionFlash);
         initialize(playerName, difficultyDelays[difficulty].avg, difficultyDelays[difficulty].stdDev, noTypingMode);
         setCurrentDifficulty(difficulty);
         setGameStarted(true);
     };
-
-    // Calculate which piles have valid Dutch moves (for hints)
-    const availableMoves = useMemo(() => {
-        const humanPlayer = players.find(p => p.isHuman);
-        if (!humanPlayer || phase !== 'playing') return new Set<string>();
-
-        const moves = new Set<string>();
-
-        // Check blitz pile
-        if (humanPlayer.blitzPile.length > 0) {
-            const card = humanPlayer.blitzPile[humanPlayer.blitzPile.length - 1];
-            if (findValidDutchPile(card, dutchPiles) >= -1) {
-                moves.add('blitz');
-            }
-        }
-
-        // Check post piles
-        for (let i = 0; i < humanPlayer.postPiles.length; i++) {
-            if (humanPlayer.postPiles[i].length > 0) {
-                const card = humanPlayer.postPiles[i][humanPlayer.postPiles[i].length - 1];
-                if (findValidDutchPile(card, dutchPiles) >= -1) {
-                    moves.add(`post-${i}`);
-                }
-            }
-        }
-
-        // Check wood pile
-        if (humanPlayer.woodPile.length > 0) {
-            const card = humanPlayer.woodPile[humanPlayer.woodPile.length - 1];
-            if (findValidDutchPile(card, dutchPiles) >= -1) {
-                moves.add('wood');
-            }
-        }
-
-        return moves;
-    }, [players, dutchPiles, phase]);
-
-    // Create a board state signature for detecting changes
-    const boardStateSignature = useMemo(() => {
-        const humanPlayer = players.find(p => p.isHuman);
-        if (!humanPlayer) return '';
-        return JSON.stringify({
-            blitz: humanPlayer.blitzPile.length > 0 ? humanPlayer.blitzPile[humanPlayer.blitzPile.length - 1]?.id : null,
-            posts: humanPlayer.postPiles.map(p => p.length > 0 ? p[p.length - 1]?.id : null),
-            wood: humanPlayer.woodPile.length > 0 ? humanPlayer.woodPile[humanPlayer.woodPile.length - 1]?.id : null,
-            dutchCount: dutchPiles.length,
-            dutchTops: dutchPiles.map(p => p.cards[p.cards.length - 1]?.id),
-        });
-    }, [players, dutchPiles]);
-
-    // Hint timer effect - show hints after 4 seconds of no action on easy/normal mode
-    useEffect(() => {
-        // Clear existing timer
-        if (hintTimerRef.current) {
-            clearTimeout(hintTimerRef.current);
-            hintTimerRef.current = null;
-        }
-
-        // Only show hints on easy/normal mode during playing phase
-        if (currentDifficulty === 'hard' || phase !== 'playing' || availableMoves.size === 0) {
-            // Use a microtask to avoid synchronous setState in effect
-            const timeoutId = setTimeout(() => setHintedPiles(new Set()), 0);
-            return () => clearTimeout(timeoutId);
-        }
-
-        // Board state changed - clear hints and start new timer
-        if (boardStateSignature !== lastBoardStateRef.current) {
-            lastBoardStateRef.current = boardStateSignature;
-            // Clear hints immediately via microtask
-            setTimeout(() => setHintedPiles(new Set()), 0);
-
-            // Start timer to show hints after 4 seconds
-            hintTimerRef.current = setTimeout(() => {
-                setHintedPiles(availableMoves);
-            }, 4000);
-        }
-
-        return () => {
-            if (hintTimerRef.current) {
-                clearTimeout(hintTimerRef.current);
-            }
-        };
-    }, [boardStateSignature, availableMoves, currentDifficulty, phase]);
 
     // Show start screen if game hasn't started
     if (!gameStarted) {
@@ -235,24 +134,7 @@ export function GameBoard() {
     // Calculate round scores for display
     const roundScores =
         phase === 'roundEnd'
-            ? calculateRoundScores({
-                players,
-                dutchPiles,
-                id: '',
-                phase: 'roundEnd',
-                nextDutchLetter: 'a',
-                currentInput: '',
-                currentWord: null,
-                inputMode: 'idle',
-                selectedSource: null,
-                currentRound,
-                scores,
-                roundScores: [],
-                roundWinner,
-                actionHistory: [],
-                noTypingMode: false,
-                aiDifficulty: { averageDelay: 2000, delayStdDev: 500 },
-            })
+            ? calculateRoundScores({ players, dutchPiles })
             : [];
 
     return (
@@ -329,7 +211,7 @@ export function GameBoard() {
                             Shuffle hand cards
                         </button>
                         <button
-                            onClick={handleDismissStuck}
+                            onClick={dismissStuckPopup}
                             className="px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded transition-colors text-sm"
                         >
                             Dismiss
