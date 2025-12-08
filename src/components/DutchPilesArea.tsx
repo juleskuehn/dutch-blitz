@@ -1,6 +1,6 @@
 'use client';
 
-import { DutchPile as DutchPileType } from '@/types/game';
+import { DutchPile as DutchPileType, PileType } from '@/types/game';
 import { useEffect, useRef, useState } from 'react';
 import { Card, PileDepth } from './Card';
 
@@ -8,6 +8,7 @@ interface DutchPilesAreaProps {
     dutchPiles: DutchPileType[];
     onSelectPile?: (index: number) => void;
     selectedTarget?: number | null;
+    onDropOnDutch?: (targetIndex: number, sourcePile: PileType, sourceIndex: number) => void;
 }
 
 // Track which piles just changed for animation
@@ -54,18 +55,88 @@ export function DutchPilesArea({
     dutchPiles,
     onSelectPile,
     selectedTarget,
+    onDropOnDutch,
 }: DutchPilesAreaProps) {
     const poofingPiles = usePoofAnimation(dutchPiles);
+    const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+    const [dragOverNew, setDragOverNew] = useState(false);
+
+    const handleDrop = (e: React.DragEvent, targetIndex: number) => {
+        e.preventDefault();
+        e.stopPropagation(); // Prevent parent from also handling
+        setDragOverIndex(null);
+        console.log('DutchPilesArea handleDrop called, targetIndex:', targetIndex);
+        if (!onDropOnDutch) {
+            console.log('No onDropOnDutch handler!');
+            return;
+        }
+        try {
+            const rawData = e.dataTransfer.getData('text/plain');
+            console.log('Raw drop data:', rawData);
+            const data = JSON.parse(rawData);
+            console.log('Parsed drop data:', data);
+            onDropOnDutch(targetIndex, data.pile, data.index);
+        } catch (err) {
+            console.error('Drop error:', err);
+        }
+    };
+
+    const handleDragOver = (e: React.DragEvent) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+    };
+
+    const handlePileDragEnter = (index: number) => {
+        setDragOverIndex(index);
+    };
+
+    const handlePileDragLeave = () => {
+        setDragOverIndex(null);
+    };
+
+    // Handler for dropping on empty area to start new pile
+    const handleNewPileDrop = (e: React.DragEvent) => {
+        e.preventDefault();
+        setDragOverNew(false);
+        console.log('DutchPilesArea handleNewPileDrop called');
+        if (!onDropOnDutch) {
+            console.log('No onDropOnDutch handler!');
+            return;
+        }
+        try {
+            const rawData = e.dataTransfer.getData('text/plain');
+            console.log('Raw new pile drop data:', rawData);
+            const data = JSON.parse(rawData);
+            console.log('Parsed new pile drop data:', data);
+            onDropOnDutch(-1, data.pile, data.index); // -1 = new pile
+        } catch (err) {
+            console.error('New pile drop error:', err);
+        }
+    };
+
     return (
-        <div className="flex flex-col items-center gap-4 p-4">
+        <div
+            className="flex flex-col items-center gap-4 p-4 min-h-[200px]"
+            onDrop={handleNewPileDrop}
+            onDragOver={handleDragOver}
+        >
             {/* Only show label when no piles exist */}
             {dutchPiles.length === 0 && (
                 <h3 className="text-lg font-bold text-gray-300">DUTCH PILES</h3>
             )}
 
             {dutchPiles.length === 0 ? (
-                <div className="text-gray-500 italic">
-                    Play a 1 to start a Dutch pile (auto-assigned letter)
+                <div
+                    className={`text-gray-500 italic p-8 border-2 border-dashed rounded-lg transition-colors ${dragOverNew
+                            ? 'border-yellow-400 bg-yellow-500/20 text-yellow-300'
+                            : 'border-gray-600 hover:border-yellow-500 hover:bg-yellow-500/10'
+                        }`}
+                    onDrop={handleNewPileDrop}
+                    onDragOver={handleDragOver}
+                    onDragEnter={() => setDragOverNew(true)}
+                    onDragLeave={() => setDragOverNew(false)}
+                >
+                    Drag a 1 here to start a Dutch pile
                 </div>
             ) : (
                 <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-3 justify-items-center">
@@ -78,8 +149,13 @@ export function DutchPilesArea({
                         return (
                             <div
                                 key={pile.id}
-                                className={`flex flex-col items-center ${isComplete ? 'opacity-50' : ''}`}
+                                className={`flex flex-col items-center ${isComplete ? 'opacity-50' : ''} ${dragOverIndex === index ? 'scale-110' : ''
+                                    } transition-transform`}
                                 onClick={() => onSelectPile?.(index)}
+                                onDrop={(e) => handleDrop(e, index)}
+                                onDragOver={handleDragOver}
+                                onDragEnter={() => handlePileDragEnter(index)}
+                                onDragLeave={handlePileDragLeave}
                             >
                                 {/* Letter label */}
                                 <span
@@ -115,7 +191,10 @@ export function DutchPilesArea({
 
             {/* Instructions */}
             <div className="text-xs text-gray-500 mt-2">
-                Press letter key (a-z) to play to corresponding pile
+                {dutchPiles.length > 0
+                    ? 'Drag card to a pile or press its letter key · Drag 1 anywhere here to start new pile'
+                    : 'Drag a 1 card here to start a Dutch pile'
+                }
             </div>
         </div>
     );

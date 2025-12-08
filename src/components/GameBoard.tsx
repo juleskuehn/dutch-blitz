@@ -44,8 +44,10 @@ export function GameBoard() {
         scores,
         roundWinner,
         lastMoveTime,
+        noTypingMode,
         initialize,
         handleKeyPress,
+        handleDragDrop,
         startNextRound,
         setOnSound,
         setOnCollision,
@@ -99,6 +101,7 @@ export function GameBoard() {
                 e.key === 'Escape' ||
                 e.key === 'Enter' ||
                 e.key === 'Backspace' ||
+                e.key === ' ' ||
                 (e.key >= 'a' && e.key <= 'z') ||
                 (e.key >= '0' && e.key <= '4')
             ) {
@@ -121,10 +124,10 @@ export function GameBoard() {
     };
 
     // Start game handler
-    const handleStartGame = (playerName: string, difficulty: Difficulty) => {
+    const handleStartGame = (playerName: string, difficulty: Difficulty, noTypingMode: boolean) => {
         setOnSound((sound) => soundManager.play(sound));
         setOnCollision(handleCollision);
-        initialize(playerName, difficultyDelays[difficulty].avg, difficultyDelays[difficulty].stdDev);
+        initialize(playerName, difficultyDelays[difficulty].avg, difficultyDelays[difficulty].stdDev, noTypingMode);
         setCurrentDifficulty(difficulty);
         setGameStarted(true);
     };
@@ -247,6 +250,7 @@ export function GameBoard() {
                 roundScores: [],
                 roundWinner,
                 actionHistory: [],
+                noTypingMode: false,
                 aiDifficulty: { averageDelay: 2000, delayStdDev: 500 },
             })
             : [];
@@ -385,7 +389,12 @@ export function GameBoard() {
 
                     {/* Center: Dutch piles */}
                     <div className="flex-1 flex items-center justify-center overflow-auto">
-                        <DutchPilesArea dutchPiles={dutchPiles} />
+                        <DutchPilesArea
+                            dutchPiles={dutchPiles}
+                            onDropOnDutch={(targetIndex, sourcePile, sourceIndex) => {
+                                handleDragDrop(sourcePile, sourceIndex, 'dutch', targetIndex);
+                            }}
+                        />
                     </div>
 
                     {/* Right opponent */}
@@ -406,12 +415,17 @@ export function GameBoard() {
                             isCurrentPlayer
                             selectedSource={selectedSource}
                             hintedPiles={hintedPiles}
+                            onDropOnPost={(targetIndex, sourcePile, sourceIndex) => {
+                                handleDragDrop(sourcePile, sourceIndex, 'post', targetIndex);
+                            }}
                             typingArea={
                                 <TypingArea
                                     currentWord={currentWord}
                                     currentInput={currentInput}
                                     isActive={inputMode === 'typing'}
                                     blitzMode={humanPlayer.blitzPile.length === 0}
+                                    noTypingMode={noTypingMode}
+                                    onSpacebarClick={() => handleKeyPress(' ')}
                                 />
                             }
                             onSelectSource={() => {

@@ -82,6 +82,7 @@ export interface GameState {
     phase: GamePhase;
     players: PlayerState[];
     dutchPiles: DutchPile[];
+    noTypingMode: boolean;
     nextDutchLetter: string;
 
     // Human player input state

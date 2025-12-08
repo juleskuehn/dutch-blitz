@@ -5,7 +5,7 @@ import { useState } from 'react';
 type Difficulty = 'easy' | 'normal' | 'hard';
 
 interface StartScreenProps {
-    onStart: (playerName: string, difficulty: Difficulty) => void;
+    onStart: (playerName: string, difficulty: Difficulty, noTypingMode: boolean) => void;
 }
 
 const difficultySettings: Record<Difficulty, { label: string; description: string }> = {
@@ -16,9 +16,10 @@ const difficultySettings: Record<Difficulty, { label: string; description: strin
 
 export function StartScreen({ onStart }: StartScreenProps) {
     const [difficulty, setDifficulty] = useState<Difficulty>('easy');
+    const [noTypingMode, setNoTypingMode] = useState(false);
 
     const handleStart = () => {
-        onStart('You', difficulty);
+        onStart('You', difficulty, noTypingMode);
     };
 
     return (
@@ -27,10 +28,10 @@ export function StartScreen({ onStart }: StartScreenProps) {
                 {/* Title */}
                 <h1 className="text-4xl font-bold mb-1">
                     <span className="text-white">Dutch Blitz</span>{' '}
-                    <span className="text-yellow-400">Typing</span>
+                    <span className="text-yellow-400">{noTypingMode ? 'Classic' : 'Typing'}</span>
                 </h1>
                 <p className="text-gray-400 mb-4">
-                    A fast-paced typing card game
+                    {noTypingMode ? 'A fast-paced card game' : 'A fast-paced typing card game'}
                 </p>
 
                 {/* Card preview */}
@@ -63,12 +64,17 @@ export function StartScreen({ onStart }: StartScreenProps) {
                                 <span>Empty your <strong className="text-red-400">Blitz pile</strong> first to win</span>
                             </li>
                             <li className="flex items-start gap-2">
-                                <span className="text-yellow-400">⌨️</span>
-                                <span><strong>Type words</strong> to flip cards to wood pile</span>
+                                <span className="text-yellow-400">{noTypingMode ? '␣' : '⌨️'}</span>
+                                <span>
+                                    {noTypingMode
+                                        ? <><strong>Spacebar</strong> to flip cards to wood pile</>
+                                        : <><strong>Type words</strong> to flip cards to wood pile</>
+                                    }
+                                </span>
                             </li>
                             <li className="flex items-start gap-2">
-                                <span className="text-yellow-400">🔢</span>
-                                <span><strong className="text-yellow-400">0-4</strong> to select pile, <strong className="text-yellow-400">a-z</strong> to play to Dutch</span>
+                                <span className="text-yellow-400">🖱️</span>
+                                <span><strong>Drag & drop</strong> or <strong className="text-yellow-400">0-4</strong> + <strong className="text-yellow-400">a-z</strong></span>
                             </li>
                             <li className="flex items-start gap-2">
                                 <span className="text-yellow-400">📚</span>
@@ -87,9 +93,33 @@ export function StartScreen({ onStart }: StartScreenProps) {
                             <div><span className="text-yellow-400 font-mono">a-z</span> Dutch</div>
                             <div><span className="text-yellow-400 font-mono">Enter</span> New pile</div>
                             <div><span className="text-yellow-400 font-mono">ESC</span> Cancel</div>
-                            <div><span className="text-yellow-400 font-mono">SPACE</span> Pause</div>
+                            <div><span className="text-yellow-400 font-mono">{noTypingMode ? 'SPACE' : 'Type'}</span> Flip</div>
+                            <div><span className="text-yellow-400 font-mono">🖱️</span> Drag card</div>
                         </div>
                     </div>
+                </div>
+
+                {/* Game mode toggle */}
+                <div className="flex items-center justify-center gap-4 mb-3">
+                    <span className="text-gray-400 text-sm">Mode:</span>
+                    <button
+                        onClick={() => setNoTypingMode(false)}
+                        className={`px-4 py-2 rounded-lg font-semibold text-sm transition-colors flex items-center gap-2 ${!noTypingMode
+                                ? 'bg-yellow-500 text-black'
+                                : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                            }`}
+                    >
+                        <span>⌨️</span> Typing Mode
+                    </button>
+                    <button
+                        onClick={() => setNoTypingMode(true)}
+                        className={`px-4 py-2 rounded-lg font-semibold text-sm transition-colors flex items-center gap-2 ${noTypingMode
+                                ? 'bg-yellow-500 text-black'
+                                : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                            }`}
+                    >
+                        <span>␣</span> Spacebar Mode
+                    </button>
                 </div>
 
                 {/* Difficulty selector - inline */}

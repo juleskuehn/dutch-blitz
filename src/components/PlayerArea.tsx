@@ -1,6 +1,6 @@
 'use client';
 
-import { PlayerPosition, PlayerState } from '@/types/game';
+import { PileType, PlayerPosition, PlayerState } from '@/types/game';
 import { useEffect, useRef, useState } from 'react';
 import { Card, CardBack, PileDepth } from './Card';
 
@@ -13,6 +13,8 @@ interface PlayerAreaProps {
     onSelectSource?: (pile: string, index: number) => void;
     typingArea?: React.ReactNode;
     hintedPiles?: Set<string>; // 'blitz', 'post-0', 'post-1', 'post-2', 'wood'
+    onDragStart?: (pile: PileType, index: number) => void;
+    onDropOnPost?: (targetIndex: number, sourcePile: PileType, sourceIndex: number) => void;
 }
 
 export function PlayerArea({
@@ -23,6 +25,8 @@ export function PlayerArea({
     onSelectSource,
     typingArea,
     hintedPiles,
+    onDragStart,
+    onDropOnPost,
 }: PlayerAreaProps) {
     const isRotated = position === 'top';
     const isVertical = position === 'left' || position === 'right';
@@ -54,6 +58,38 @@ export function PlayerArea({
         if (isCurrentPlayer && onSelectSource) {
             onSelectSource(pile, index);
         }
+    };
+
+    const handleDragStart = (pile: PileType, index: number) => {
+        if (isCurrentPlayer && onDragStart) {
+            onDragStart(pile, index);
+        }
+    };
+
+    const [dragOverPostIndex, setDragOverPostIndex] = useState<number | null>(null);
+
+    const handlePostDrop = (e: React.DragEvent, targetIndex: number) => {
+        e.preventDefault();
+        setDragOverPostIndex(null);
+        console.log('PlayerArea handlePostDrop called, targetIndex:', targetIndex);
+        if (!isCurrentPlayer || !onDropOnPost) {
+            console.log('Not current player or no handler', { isCurrentPlayer, hasHandler: !!onDropOnPost });
+            return;
+        }
+        try {
+            const rawData = e.dataTransfer.getData('text/plain');
+            console.log('Raw post drop data:', rawData);
+            const data = JSON.parse(rawData);
+            console.log('Parsed post drop data:', data);
+            onDropOnPost(targetIndex, data.pile, data.index);
+        } catch (err) {
+            console.error('Post drop error:', err);
+        }
+    };
+
+    const handleDragOver = (e: React.DragEvent) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
     };
 
     // Track blitz pile changes for animation (opponents only)
@@ -181,6 +217,9 @@ export function PlayerArea({
                             hinted={isHinted('blitz')}
                             onClick={() => handleClick('blitz', 0)}
                             label="Empty!"
+                            draggable={!!blitzTopCard}
+                            dragData={{ pile: 'blitz', index: 0 }}
+                            onDragStart={() => handleDragStart('blitz', 0)}
                         />
                     </PileDepth>
                 </div>
@@ -198,7 +237,14 @@ export function PlayerArea({
                         <div key={i} className="flex flex-col items-center">
                             <span className="text-xs text-gray-400 mb-1">POST ({i + 2})</span>
                             {/* Fixed height container for 3 fanned cards: base card (96px) + 2 offsets (40px) = 136px */}
-                            <div className="relative h-36 w-16">
+                            <div
+                                className={`relative h-36 w-16 transition-transform ${dragOverPostIndex === i ? 'scale-110 ring-2 ring-yellow-400 rounded-lg' : ''
+                                    }`}
+                                onDrop={(e) => handlePostDrop(e, i)}
+                                onDragOver={handleDragOver}
+                                onDragEnter={() => setDragOverPostIndex(i)}
+                                onDragLeave={() => setDragOverPostIndex(null)}
+                            >
                                 {visibleCards.length === 0 ? (
                                     <div className="absolute top-0">
                                         <Card label="Empty" />
@@ -215,6 +261,9 @@ export function PlayerArea({
                                                 selected={j === visibleCards.length - 1 && isSelected('post', i)}
                                                 hinted={j === visibleCards.length - 1 && isHinted('post', i)}
                                                 onClick={j === visibleCards.length - 1 ? () => handleClick('post', i) : undefined}
+                                                draggable={j === visibleCards.length - 1}
+                                                dragData={{ pile: 'post', index: i }}
+                                                onDragStart={() => handleDragStart('post', i)}
                                             />
                                         </div>
                                     ))
@@ -260,6 +309,9 @@ export function PlayerArea({
                                     selected={i === woodPileVisible.length - 1 && isSelected('wood', 0)}
                                     hinted={i === woodPileVisible.length - 1 && isHinted('wood')}
                                     onClick={i === woodPileVisible.length - 1 ? () => handleClick('wood', 0) : undefined}
+                                    draggable={i === woodPileVisible.length - 1}
+                                    dragData={{ pile: 'wood', index: 0 }}
+                                    onDragStart={() => handleDragStart('wood', 0)}
                                 />
                             </div>
                         ))

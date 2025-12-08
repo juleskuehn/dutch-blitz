@@ -1,6 +1,7 @@
 'use client';
 
-import { CardColor, Card as CardType } from '@/types/game';
+import { CardColor, Card as CardType, PileType } from '@/types/game';
+import { DragEvent } from 'react';
 
 interface CardProps {
     card?: CardType;
@@ -12,6 +13,9 @@ interface CardProps {
     stackOffset?: number;
     onClick?: () => void;
     label?: string;
+    draggable?: boolean;
+    dragData?: { pile: PileType; index: number };
+    onDragStart?: (e: DragEvent, data: { pile: PileType; index: number }) => void;
 }
 
 const colorClasses: Record<CardColor, string> = {
@@ -38,9 +42,22 @@ export function Card({
     stackOffset = 0,
     onClick,
     label,
+    draggable = false,
+    dragData,
+    onDragStart,
 }: CardProps) {
     const baseSize = small ? 'w-12 h-16' : 'w-16 h-24';
     const fontSize = small ? 'text-lg' : 'text-2xl';
+
+    const handleDragStart = (e: DragEvent<HTMLDivElement>) => {
+        console.log('Card handleDragStart', { draggable, dragData });
+        if (draggable && dragData) {
+            e.dataTransfer.setData('text/plain', JSON.stringify(dragData));
+            e.dataTransfer.effectAllowed = 'move';
+            console.log('Set drag data:', JSON.stringify(dragData));
+            onDragStart?.(e, dragData);
+        }
+    };
 
     if (faceDown) {
         return (
@@ -83,9 +100,11 @@ export function Card({
 
     return (
         <div
-            className={`${baseSize} rounded-lg border-2 ${colorClass} ${textColor} shadow-md flex flex-col items-center justify-between p-1 cursor-pointer hover:scale-105 transition-transform ${selectedClass} ${hintedClass}`}
+            className={`${baseSize} rounded-lg border-2 ${colorClass} ${textColor} shadow-md flex flex-col items-center justify-between p-1 cursor-pointer hover:scale-105 transition-transform ${selectedClass} ${hintedClass} ${draggable ? 'cursor-grab active:cursor-grabbing' : ''}`}
             style={{ ...(stacked ? { marginLeft: `-${stackOffset}px` } : {}), ...hintedStyle }}
             onClick={onClick}
+            draggable={draggable}
+            onDragStart={handleDragStart}
         >
             {/* Top left number */}
             <div className="w-full flex justify-start items-start">

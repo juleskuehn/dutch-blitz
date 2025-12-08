@@ -26,7 +26,7 @@ import { checkWord, getRandomWord } from './words';
 
 interface GameStore extends GameState {
     // Actions
-    initialize: (playerName?: string, avgDelay?: number, stdDevDelay?: number) => void;
+    initialize: (playerName?: string, avgDelay?: number, stdDevDelay?: number, noTypingMode?: boolean) => void;
 
     // Human player input
     setCurrentWord: () => void;
@@ -34,6 +34,9 @@ interface GameStore extends GameState {
     selectSource: (pile: PileType, index: number) => void;
     playToTarget: (targetType: 'dutch' | 'post', targetIndex: number) => void;
     cancelSelection: () => void;
+
+    // Drag and drop
+    handleDragDrop: (sourcePile: PileType, sourceIndex: number, targetType: 'dutch' | 'post', targetIndex: number) => void;
 
     // Game flow
     checkWinner: (humanTypedBlitz?: boolean) => boolean;
@@ -65,6 +68,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     phase: 'setup',
     players: [],
     dutchPiles: [],
+    noTypingMode: false,
     nextDutchLetter: 'a',
     currentInput: '',
     currentWord: null,
@@ -98,11 +102,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
         }));
     },
 
-    initialize: (playerName = 'Player', avgDelay = 4000, stdDevDelay = 1000) => {
+    initialize: (playerName = 'Player', avgDelay = 4000, stdDevDelay = 1000, noTypingMode = false) => {
         const state = initializeGame(playerName);
         set({
             ...state,
-            currentWord: getRandomWord(),
+            currentWord: noTypingMode ? null : getRandomWord(),
+            noTypingMode,
             aiIntervals: [],
             lastMoveTime: Date.now(),
             aiDifficulty: {
@@ -218,6 +223,35 @@ export const useGameStore = create<GameStore>((set, get) => ({
         // Handle typing mode for flipping cards
         // Only allow typing when not selecting a target
         if ((state.inputMode === 'idle' || state.inputMode === 'typing') && !state.selectedSource) {
+            // No-typing mode: Spacebar flips cards OR ends round if blitz pile empty
+            if (state.noTypingMode && key === ' ') {
+                // If blitz pile is empty, spacebar ends the round
+                if (humanPlayer.blitzPile.length === 0) {
+                    state.onSound?.('blitz');
+                    get().addAction({
+                        type: 'blitz',
+                        playerId: humanPlayer.id,
+                    });
+                    get().checkWinner(true);
+                    return;
+                }
+                // Normal flip to wood pile
+                const newState = flipToWood(get(), humanPlayer.id);
+                if (newState) {
+                    set({
+                        ...newState,
+                        currentInput: '',
+                        inputMode: 'idle',
+                    });
+                    state.onSound?.('flip');
+                    get().addAction({
+                        type: 'flipToWood',
+                        playerId: humanPlayer.id,
+                    });
+                }
+                return;
+            }
+
             // Handle backspace
             if (key === 'Backspace') {
                 if (state.currentInput.length > 0) {
@@ -229,8 +263,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
                 return;
             }
 
-            // Only process letter keys for typing
-            if (key.length === 1 && key >= 'a' && key <= 'z') {
+            // Only process letter keys for typing (skip in no-typing mode for flipping)
+            if (key.length === 1 && key >= 'a' && key <= 'z' && !state.noTypingMode) {
                 const newInput = state.currentInput + key;
                 set({ currentInput: newInput, inputMode: 'typing' });
                 state.onSound?.('type');
@@ -396,6 +430,22 @@ export const useGameStore = create<GameStore>((set, get) => ({
         });
     },
 
+    // Drag and drop handler - combines selectSource and playToTarget in one action
+    handleDragDrop: (sourcePile: PileType, sourceIndex: number, targetType: 'dutch' | 'post', targetIndex: number) => {
+        const state = get();
+        const humanPlayer = state.players.find(p => p.isHuman);
+        if (!humanPlayer) return;
+
+        // Temporarily set the source, then play to target
+        set({
+            selectedSource: { pile: sourcePile, index: sourceIndex },
+            inputMode: 'selectingTarget',
+        });
+
+        // Now play to target
+        get().playToTarget(targetType, targetIndex);
+    },
+
     checkWinner: (humanTypedBlitz = false) => {
         const state = get();
         const winnerId = checkRoundWinner(state, humanTypedBlitz);
@@ -534,9 +584,17 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
                 // Schedule next action with random delay
                 // Use shorter delay for flips (no moves) so wood piles update faster
-                const baseDelay = moves.length === 0
-                    ? currentState.aiDifficulty.averageDelay * 0.4  // Flip faster
-                    : currentState.aiDifficulty.averageDelay;
+                // Use MUCH shorter delay for 1 cards to Dutch piles - they're high priority!
+                const topMove = moves[0];
+                const is1CardToDutch = topMove?.card?.number === 1 && topMove?.targetType === 'dutch';
+                let baseDelay: number;
+                if (moves.length === 0) {
+                    baseDelay = currentState.aiDifficulty.averageDelay * 0.4;  // Flip faster
+                } else if (is1CardToDutch) {
+                    baseDelay = Math.min(2000, currentState.aiDifficulty.averageDelay * 0.2);  // 1 cards very fast, max 2 sec
+                } else {
+                    baseDelay = currentState.aiDifficulty.averageDelay;
+                }
                 const delay = getAIDelay(baseDelay, currentState.aiDifficulty.delayStdDev * 0.5);
 
                 const timeout = setTimeout(runAITurn, delay);

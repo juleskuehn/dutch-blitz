@@ -111,6 +111,7 @@ export function initializeGame(playerName: string = 'Player'): GameState {
         phase: 'playing',
         players,
         dutchPiles: [],
+        noTypingMode: false,
         nextDutchLetter: 'a',
         currentInput: '',
         currentWord: null,
