@@ -43,8 +43,10 @@ export function PlayerArea({
         pile.length > 0 ? pile[pile.length - 1] : null
     );
 
-    // Get visible wood pile cards (last 3)
-    const woodPileVisible = player.woodPile.slice(-3);
+    // Get the top card of wood pile (only top card visible per rules)
+    const woodTopCard = player.woodPile.length > 0
+        ? player.woodPile[player.woodPile.length - 1]
+        : null;
 
     const isSelected = (pile: string, index: number) => {
         return selectedSource?.pile === pile && selectedSource?.index === index;
@@ -124,9 +126,6 @@ export function PlayerArea({
         prevBlitzCountRef.current = player.blitzPile.length;
     }, [player.blitzPile.length, isCurrentPlayer]);
 
-    // Get visible wood pile cards for opponents (last 3)
-    const opponentWoodVisible = player.woodPile.slice(-3);
-
     // For opponent areas (use CSS zoom for scaling)
     // TOP player: no rotation, just reverse element order so it appears mirrored
     // Cards are rotationally symmetrical so they don't need rotation
@@ -177,31 +176,30 @@ export function PlayerArea({
             </div>
         );
 
+        // Get the top card of opponent's wood pile
+        const opponentWoodTopCard = player.woodPile.length > 0
+            ? player.woodPile[player.woodPile.length - 1]
+            : null;
+
         const woodPile = (
-            <div key="wood" className="relative w-20 h-24">
-                {opponentWoodVisible.length === 0 ? (
-                    <div className="opacity-50">
-                        <Card label="W" />
-                    </div>
-                ) : (
-                    opponentWoodVisible.map((card, i) => (
-                        <div
-                            key={card.id}
-                            className={`absolute ${i === opponentWoodVisible.length - 1 ? '' : 'opacity-60'}`}
-                            style={{ left: `${i * 8}px`, top: `${i * 4}px` }}
-                        >
-                            <Card card={card} />
+            <div key="wood" className="relative">
+                <PileDepth count={player.woodPile.length} maxDepth={3} seed={player.name.charCodeAt(0) + 42}>
+                    {opponentWoodTopCard ? (
+                        <Card card={opponentWoodTopCard} />
+                    ) : (
+                        <div className="opacity-50">
+                            <Card label="W" />
                         </div>
-                    ))
-                )}
+                    )}
+                </PileDepth>
             </div>
         );
 
-        // For top player, reverse the order so wood is on left, name on right
-        // This mirrors the appearance without needing rotation
+        // Layout order per rules: Post piles (LEFT) - Blitz pile - Wood pile (RIGHT)
+        // For top player, reverse the order so it appears mirrored from their perspective
         const elements = isRotated
-            ? [woodPile, postPiles, blitzPile, playerName]
-            : [playerName, blitzPile, postPiles, woodPile];
+            ? [woodPile, blitzPile, postPiles, playerName]
+            : [playerName, postPiles, blitzPile, woodPile];
 
         return (
             <div
@@ -214,34 +212,9 @@ export function PlayerArea({
     }
 
     // Main player area (bottom of screen)
+    // Layout order per rules: Post piles (LEFT) - Blitz pile - Wood pile - Hand (RIGHT)
     return (
         <div className="flex items-start gap-4 p-4 bg-gray-800/70 rounded-xl">
-            {/* Blitz pile (with depth visualization) */}
-            <div className="flex flex-col items-center">
-                <span className="text-xs text-gray-400 mb-1">BLITZ (1)</span>
-                <div className="relative">
-                    {/* Badge */}
-                    <div className="absolute -top-2 -right-2 z-10 bg-red-600 text-white text-sm font-bold rounded-full w-6 h-6 flex items-center justify-center">
-                        {player.blitzPile.length}
-                    </div>
-                    <PileDepth count={player.blitzPile.length} seed={1}>
-                        <Card
-                            card={blitzTopCard || undefined}
-                            selected={isSelected('blitz', 0)}
-                            hinted={isHinted('blitz')}
-                            onClick={() => handleClick('blitz', 0)}
-                            label="Empty!"
-                            draggable={!!blitzTopCard}
-                            dragData={{ pile: 'blitz', index: 0 }}
-                            onDragStart={() => handleDragStart('blitz', 0)}
-                        />
-                    </PileDepth>
-                </div>
-            </div>
-
-            {/* Divider */}
-            <div className="w-px h-32 bg-gray-600" />
-
             {/* Post piles - fan out vertically to show stacking */}
             <div className="flex gap-2 items-start">
                 {player.postPiles.map((pile, i) => {
@@ -291,7 +264,33 @@ export function PlayerArea({
             {/* Divider */}
             <div className="w-px h-32 bg-gray-600" />
 
-            {/* Typing area - centered between post and wood */}
+            {/* Blitz pile (with depth visualization) - positioned AFTER post piles per rules */}
+            <div className="flex flex-col items-center">
+                <span className="text-xs text-gray-400 mb-1">BLITZ (1)</span>
+                <div className="relative">
+                    {/* Badge */}
+                    <div className="absolute -top-2 -right-2 z-10 bg-red-600 text-white text-sm font-bold rounded-full w-6 h-6 flex items-center justify-center">
+                        {player.blitzPile.length}
+                    </div>
+                    <PileDepth count={player.blitzPile.length} seed={1}>
+                        <Card
+                            card={blitzTopCard || undefined}
+                            selected={isSelected('blitz', 0)}
+                            hinted={isHinted('blitz')}
+                            onClick={() => handleClick('blitz', 0)}
+                            label="Empty!"
+                            draggable={!!blitzTopCard}
+                            dragData={{ pile: 'blitz', index: 0 }}
+                            onDragStart={() => handleDragStart('blitz', 0)}
+                        />
+                    </PileDepth>
+                </div>
+            </div>
+
+            {/* Divider */}
+            <div className="w-px h-32 bg-gray-600" />
+
+            {/* Typing area - centered between blitz and wood */}
             {typingArea && (
                 <>
                     <div className="flex flex-col items-center">
@@ -301,42 +300,32 @@ export function PlayerArea({
                 </>
             )}
 
-            {/* Wood pile (fanned) - fixed width container with 50% more spacing (24px) */}
+            {/* Wood pile (stack) - only top card visible per rules */}
             <div className="flex flex-col items-center">
                 <span className="text-xs text-gray-400 mb-1">WOOD (0)</span>
-                {/* Fixed width container for 3 fanned cards: base card (64px) + 2 offsets (48px) = 112px */}
                 <div
-                    className={`relative w-32 h-24 rounded-lg transition-colors ${dragOverWood ? 'bg-yellow-500/20 ring-2 ring-yellow-400' : ''
+                    className={`relative rounded-lg transition-colors ${dragOverWood ? 'bg-yellow-500/20 ring-2 ring-yellow-400' : ''
                         }`}
                     onDrop={handleWoodDrop}
                     onDragOver={handleDragOver}
                     onDragEnter={() => setDragOverWood(true)}
                     onDragLeave={() => setDragOverWood(false)}
                 >
-                    {woodPileVisible.length === 0 ? (
-                        /* Empty placeholder - same position as first card would be */
-                        <div className="absolute left-0">
+                    <PileDepth count={player.woodPile.length} seed={42}>
+                        {woodTopCard ? (
+                            <Card
+                                card={woodTopCard}
+                                selected={isSelected('wood', 0)}
+                                hinted={isHinted('wood')}
+                                onClick={() => handleClick('wood', 0)}
+                                draggable={true}
+                                dragData={{ pile: 'wood', index: 0 }}
+                                onDragStart={() => handleDragStart('wood', 0)}
+                            />
+                        ) : (
                             <Card label="Empty" />
-                        </div>
-                    ) : (
-                        woodPileVisible.map((card, i) => (
-                            <div
-                                key={card.id}
-                                className={`absolute ${i === woodPileVisible.length - 1 ? '' : 'opacity-70'}`}
-                                style={{ left: `${i * 24}px` }}
-                            >
-                                <Card
-                                    card={card}
-                                    selected={i === woodPileVisible.length - 1 && isSelected('wood', 0)}
-                                    hinted={i === woodPileVisible.length - 1 && isHinted('wood')}
-                                    onClick={i === woodPileVisible.length - 1 ? () => handleClick('wood', 0) : undefined}
-                                    draggable={i === woodPileVisible.length - 1}
-                                    dragData={{ pile: 'wood', index: 0 }}
-                                    onDragStart={() => handleDragStart('wood', 0)}
-                                />
-                            </div>
-                        ))
-                    )}
+                        )}
+                    </PileDepth>
                 </div>
             </div>
 

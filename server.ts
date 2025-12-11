@@ -295,19 +295,31 @@ function flipToWoodForAI(state: SharedGameState, playerId: string): SharedGameSt
     player.hand = [...player.hand];
     player.woodPile = [...player.woodPile];
 
-    if (player.hand.length === 0) {
-        // Reshuffle wood pile back into hand
-        if (player.woodPile.length === 0) return null;
-        player.hand = [...player.woodPile].reverse();
+    // Array conventions:
+    // - Hand: index 0 = TOP of deck (face down, what you grab first)
+    // - Wood pile: index (length-1) = TOP of pile (face up, what's visible/playable)
+
+    // If hand has fewer than 3 cards, we need to recycle the wood pile first
+    if (player.hand.length < 3) {
+        if (player.woodPile.length === 0 && player.hand.length === 0) {
+            return null; // Nothing to flip at all
+        }
+
+        // Pick up wood pile and turn it face down into hand.
+        // Wood's bottom (index 0) becomes hand's top (index 0).
+        // Remaining hand cards go ON TOP (prepended).
+        player.hand = [...player.hand, ...player.woodPile];
         player.woodPile = [];
+
+        if (player.hand.length === 0) {
+            return null;
+        }
     }
 
-    // Flip 3 cards (or remaining)
+    // Flip cards from TOP of hand (start of array)
     const cardsToFlip = Math.min(3, player.hand.length);
-    for (let i = 0; i < cardsToFlip; i++) {
-        const card = player.hand.pop();
-        if (card) player.woodPile.push(card);
-    }
+    const flippedCards = player.hand.splice(0, cardsToFlip);
+    player.woodPile.push(...flippedCards);
 
     return {
         ...state,
