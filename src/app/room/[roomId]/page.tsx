@@ -172,7 +172,6 @@ export default function RoomPage() {
             onRemoveAI={socket.removeAI}
             onStartGame={socket.startGame}
             onRefreshRooms={socket.getRooms}
-            onPlaySinglePlayer={() => router.push('/')}
         />
     );
 }

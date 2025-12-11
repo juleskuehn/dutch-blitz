@@ -1,5 +1,6 @@
 'use client';
 
+import { HINT_DELAY_MS } from '@/lib/constants';
 import { findValidDutchPile } from '@/lib/gameLogic';
 import { DutchPile, GamePhase, PlayerState } from '@/types/game';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -29,7 +30,7 @@ export function useGameHints({
     dutchPiles,
     phase,
     difficulty,
-    hintDelayMs = 4000,
+    hintDelayMs = HINT_DELAY_MS,
     isPaused = false,
 }: UseGameHintsOptions): UseGameHintsResult {
     const [hintedPiles, setHintedPiles] = useState<Set<string>>(new Set());

@@ -23,22 +23,14 @@ export const THREE_LETTER_WORDS = [
     'cob', 'cod', 'cog', 'cop', 'cow', 'cry', 'cub', 'dam', 'den', 'dew',
 ];
 
-// Fisher-Yates shuffle
-function shuffleArray<T>(array: T[]): T[] {
-    const shuffled = [...array];
-    for (let i = shuffled.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-    }
-    return shuffled;
-}
+import { shuffleArray } from './gameLogic';
 
 // Word cycling state - shuffles list and iterates through without repeats
 let shuffledWords: string[] = [];
 let currentWordIndex = 0;
 
 function initializeWordList() {
-    shuffledWords = shuffleArray(THREE_LETTER_WORDS);
+    shuffledWords = shuffleArray([...THREE_LETTER_WORDS]);
     currentWordIndex = 0;
 }
 

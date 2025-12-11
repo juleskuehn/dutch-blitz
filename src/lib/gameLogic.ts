@@ -9,6 +9,13 @@ import {
     areOppositeGenders,
     getGenderFromColor,
 } from '@/types/game';
+import {
+    BLITZ_PENALTY_PER_CARD,
+    BLITZ_PILE_SIZE,
+    CARDS_TO_FLIP,
+    MAX_INITIAL_DEAL_SUM,
+    POST_PILE_COUNT,
+} from './constants';
 
 // Generate a unique ID
 export function generateId(): string {
@@ -35,9 +42,9 @@ export function createDeck(symbol: DeckSymbol): Card[] {
     return cards;
 }
 
-// Fisher-Yates shuffle
-export function shuffleDeck(cards: Card[]): Card[] {
-    const shuffled = [...cards];
+// Fisher-Yates shuffle - generic version
+export function shuffleArray<T>(items: T[]): T[] {
+    const shuffled = [...items];
     for (let i = shuffled.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
@@ -45,10 +52,13 @@ export function shuffleDeck(cards: Card[]): Card[] {
     return shuffled;
 }
 
-// Check if the initial deal is valid (face-up cards sum <= 30)
+// Convenience alias for card decks
+export const shuffleDeck = shuffleArray<Card>;
+
+// Check if the initial deal is valid (face-up cards sum <= MAX_INITIAL_DEAL_SUM)
 export function isValidInitialDeal(blitzTop: Card, postCards: Card[]): boolean {
     const sum = blitzTop.number + postCards.reduce((acc, card) => acc + card.number, 0);
-    return sum <= 30;
+    return sum <= MAX_INITIAL_DEAL_SUM;
 }
 
 // Deal cards to a player, returns the player state
@@ -63,22 +73,22 @@ export function dealToPlayer(symbol: DeckSymbol, name: string, isHuman: boolean)
     do {
         deck = shuffleDeck(createDeck(symbol));
 
-        // Blitz pile: 10 cards (9 face down, 1 face up on top)
-        blitzPile = deck.slice(0, 10);
+        // Blitz pile: BLITZ_PILE_SIZE cards (face down except top)
+        blitzPile = deck.slice(0, BLITZ_PILE_SIZE);
 
-        // Post piles: 3 cards face up
-        postPiles = [
-            [deck[10]],
-            [deck[11]],
-            [deck[12]],
-        ];
+        // Post piles: POST_PILE_COUNT cards face up
+        postPiles = [];
+        postCards = [];
+        for (let i = 0; i < POST_PILE_COUNT; i++) {
+            postPiles.push([deck[BLITZ_PILE_SIZE + i]]);
+            postCards.push(deck[BLITZ_PILE_SIZE + i]);
+        }
 
         blitzTop = blitzPile[blitzPile.length - 1];
-        postCards = [deck[10], deck[11], deck[12]];
     } while (!isValidInitialDeal(blitzTop, postCards));
 
-    // Hand: remaining 27 cards
-    const hand = deck.slice(13);
+    // Hand: remaining cards
+    const hand = deck.slice(BLITZ_PILE_SIZE + POST_PILE_COUNT);
 
     return {
         id: generateId(),
@@ -394,8 +404,8 @@ export function flipToWood(state: GameState, playerId: string): GameState | null
         player.woodPile = [];
     }
 
-    // Flip up to 3 cards
-    const cardsToFlip = Math.min(3, player.hand.length);
+    // Flip up to CARDS_TO_FLIP cards
+    const cardsToFlip = Math.min(CARDS_TO_FLIP, player.hand.length);
     const flippedCards = player.hand.slice(-cardsToFlip);
 
     player.woodPile = [...player.woodPile, ...flippedCards];
@@ -449,7 +459,7 @@ export function calculateRoundScores(state: RoundScoreInput): RoundScore[] {
     }
 
     return state.players.map(player => {
-        const blitzPenalty = player.blitzPile.length * -2;
+        const blitzPenalty = player.blitzPile.length * BLITZ_PENALTY_PER_CARD;
         const dutchPoints = dutchCardCounts[player.symbol];
 
         return {

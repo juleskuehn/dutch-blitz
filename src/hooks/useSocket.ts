@@ -43,17 +43,14 @@ export function useSocket(options: UseSocketOptions = {}) {
         socketRef.current = socket;
 
         socket.on('connect', () => {
-            console.log('Socket connected');
             setIsConnected(true);
         });
 
         socket.on('disconnect', () => {
-            console.log('Socket disconnected');
             setIsConnected(false);
         });
 
         socket.on('message', (msg: ServerMessage) => {
-            console.log('Received message:', msg.type);
 
             switch (msg.type) {
                 case 'roomCreated':
@@ -98,7 +95,6 @@ export function useSocket(options: UseSocketOptions = {}) {
                     break;
 
                 case 'error':
-                    console.error('Server error:', msg.message);
                     optionsRef.current.onError?.(msg.message);
                     break;
             }

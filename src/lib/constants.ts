@@ -1,0 +1,55 @@
+/**
+ * Game Constants for Dutch Blitz
+ * Centralized configuration values to avoid magic numbers
+ */
+
+// Card and Deck Configuration
+export const CARDS_PER_COLOR = 10;
+export const COLORS_PER_DECK = 4;
+export const DECK_SIZE = CARDS_PER_COLOR * COLORS_PER_DECK; // 40 cards
+
+// Pile Configuration
+export const BLITZ_PILE_SIZE = 10;
+export const POST_PILE_COUNT = 3;
+export const CARDS_TO_FLIP = 3;
+
+// Scoring
+export const BLITZ_PENALTY_PER_CARD = -2;
+export const DUTCH_POINTS_PER_CARD = 1;
+
+// Game Rules
+export const MAX_PLAYERS = 4;
+export const MIN_PLAYERS_TO_START = 2;
+export const MAX_DUTCH_PILES = 26; // One per letter a-z
+
+// Initial Deal Validation
+export const MAX_INITIAL_DEAL_SUM = 30;
+
+// AI Configuration
+export const AI_DIFFICULTY_SETTINGS = {
+    easy: { averageDelay: 4000, delayStdDev: 1500 },
+    normal: { averageDelay: 2000, delayStdDev: 800 },
+    hard: { averageDelay: 800, delayStdDev: 300 },
+} as const;
+
+export const AI_MIN_DELAY_MS = 200;
+export const AI_FLIP_DELAY_MULTIPLIER = 0.6;
+export const AI_PRIORITY_CARD_DELAY_MULTIPLIER = 0.5;
+
+// Timing
+export const STUCK_DETECTION_TIMEOUT_MS = 30000;
+export const HINT_DELAY_MS = 4000;
+export const COLLISION_FLASH_DURATION_MS = 300;
+export const DISCONNECTED_PLAYER_TIMEOUT_MS = 30000;
+
+// UI
+export const WOOD_PILE_VISIBLE_CARDS = 3;
+export const POST_PILE_VISIBLE_CARDS = 3;
+export const PILE_DEPTH_MAX_VISIBLE = 5;
+
+// Room Configuration
+export const ROOM_ID_LENGTH = 6;
+export const ROOM_ID_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // Avoid confusing chars
+
+// AI Names
+export const AI_NAMES = ['Bot Alice', 'Bot Bob', 'Bot Carol', 'Bot Dave'];

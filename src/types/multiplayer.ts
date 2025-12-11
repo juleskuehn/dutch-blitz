@@ -3,6 +3,7 @@
  * Room-based multiplayer with WebSocket sync
  */
 
+import { ROOM_ID_CHARS, ROOM_ID_LENGTH } from '../lib/constants';
 import { DeckSymbol, DutchPile, GamePhase, PlayerState } from './game';
 
 // Room status
@@ -45,6 +46,7 @@ export interface SharedGameState {
     scores: Record<string, number>;
     roundWinner: string | null;
     lastActionTimestamp: number;
+    lastProgressTimestamp: number; // Only updates on meaningful progress (not flips)
 }
 
 // Game action sent over WebSocket
@@ -94,10 +96,9 @@ export const DECK_SYMBOLS: DeckSymbol[] = ['carriage', 'bucket', 'plow', 'pump']
 
 // Generate a short room ID
 export function generateRoomId(): string {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // Avoid confusing chars
     let result = '';
-    for (let i = 0; i < 6; i++) {
-        result += chars.charAt(Math.floor(Math.random() * chars.length));
+    for (let i = 0; i < ROOM_ID_LENGTH; i++) {
+        result += ROOM_ID_CHARS.charAt(Math.floor(Math.random() * ROOM_ID_CHARS.length));
     }
     return result;
 }

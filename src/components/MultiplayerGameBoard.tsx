@@ -82,7 +82,8 @@ export function MultiplayerGameBoard({
     });
     const { showStuckPopup, dismissStuckPopup } = useStuckDetection({
         phase: localState.phase,
-        lastMoveTime: localState.lastActionTimestamp,
+        lastMoveTime: localState.lastProgressTimestamp ?? localState.lastActionTimestamp,
+        isPaused,
     });
 
     // Convert shared state to GameState for game logic functions
@@ -433,28 +434,34 @@ export function MultiplayerGameBoard({
                 </div>
             )}
 
-            {/* Stuck popup */}
+            {/* Stuck popup - prominent modal */}
             {showStuckPopup && localState.phase === 'playing' && !isPaused && (
-                <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-orange-900/95 border border-orange-600 rounded-lg p-4 shadow-lg max-w-sm">
-                    <p className="text-orange-200 text-sm mb-3">🤔 It looks like everyone is stuck!</p>
-                    <div className="flex gap-2">
-                        {onShuffleHands && (
+                <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center">
+                    <div className="bg-gradient-to-br from-orange-900 to-orange-950 border-2 border-orange-500 rounded-xl p-8 shadow-2xl max-w-md w-full mx-4 animate-pulse-slow">
+                        <div className="text-center">
+                            <div className="text-6xl mb-4">🤔</div>
+                            <h2 className="text-2xl font-bold text-orange-200 mb-2">Everyone is Stuck!</h2>
+                            <p className="text-orange-300/80 mb-6">No one has made progress in the last 30 seconds. Shuffle all hands to continue?</p>
+                        </div>
+                        <div className="flex gap-3 justify-center">
+                            {onShuffleHands && (
+                                <button
+                                    onClick={() => {
+                                        onShuffleHands();
+                                        dismissStuckPopup();
+                                    }}
+                                    className="px-6 py-3 bg-yellow-500 hover:bg-yellow-400 text-black font-bold rounded-lg transition-colors text-lg shadow-lg"
+                                >
+                                    🔀 Shuffle All Hands
+                                </button>
+                            )}
                             <button
-                                onClick={() => {
-                                    onShuffleHands();
-                                    dismissStuckPopup();
-                                }}
-                                className="px-4 py-2 bg-yellow-600 hover:bg-yellow-500 text-white rounded transition-colors text-sm font-medium"
+                                onClick={dismissStuckPopup}
+                                className="px-6 py-3 bg-gray-700 hover:bg-gray-600 text-white rounded-lg transition-colors"
                             >
-                                🔀 Shuffle Hands
+                                Dismiss
                             </button>
-                        )}
-                        <button
-                            onClick={dismissStuckPopup}
-                            className="px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded transition-colors text-sm"
-                        >
-                            Dismiss
-                        </button>
+                        </div>
                     </div>
                 </div>
             )}
@@ -599,7 +606,6 @@ export function MultiplayerGameBoard({
 
                     <div className="flex justify-center">
                         <ControlsHelp
-                            inputMode={inputMode}
                             showControls={showControls}
                             onToggleControls={() => setShowControls(!showControls)}
                         />

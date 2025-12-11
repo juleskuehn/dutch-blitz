@@ -1,12 +1,11 @@
 'use client';
 
 interface ControlsHelpProps {
-    inputMode?: string;
     showControls: boolean;
     onToggleControls: () => void;
 }
 
-export function ControlsHelp({ inputMode, showControls, onToggleControls }: ControlsHelpProps) {
+export function ControlsHelp({ showControls, onToggleControls }: ControlsHelpProps) {
     return (
         <div className="bg-gray-800/50 rounded-lg px-4 py-2 text-xs">
             {showControls ? (

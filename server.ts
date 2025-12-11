@@ -8,6 +8,16 @@
 import { createServer } from 'http';
 import next from 'next';
 import { Server as SocketIOServer } from 'socket.io';
+import {
+    AI_DIFFICULTY_SETTINGS,
+    AI_FLIP_DELAY_MULTIPLIER,
+    AI_MIN_DELAY_MS,
+    AI_NAMES,
+    AI_PRIORITY_CARD_DELAY_MULTIPLIER,
+    DISCONNECTED_PLAYER_TIMEOUT_MS,
+    MAX_DUTCH_PILES,
+    MIN_PLAYERS_TO_START,
+} from './src/lib/constants';
 import { Card, CardColor, DeckSymbol, PlayerState } from './src/types/game';
 import {
     ClientMessage,
@@ -32,9 +42,6 @@ const gameStates: Map<string, SharedGameState> = new Map();
 const playerSockets: Map<string, string> = new Map(); // socketId -> playerId
 const playerRooms: Map<string, string> = new Map(); // playerId -> roomId
 const pausedRooms: Set<string> = new Set(); // Rooms that are currently paused
-
-// AI names
-const AI_NAMES = ['Bot Alice', 'Bot Bob', 'Bot Carol', 'Bot Dave'];
 
 function getNextAvailableSymbol(room: Room): DeckSymbol | null {
     const usedSymbols = new Set(room.players.map(p => p.symbol));
@@ -98,6 +105,7 @@ function initializeGameState(room: Room): SharedGameState {
         scores: Object.fromEntries(room.players.map(p => [p.id, 0])),
         roundWinner: null,
         lastActionTimestamp: Date.now(),
+        lastProgressTimestamp: Date.now(),
     };
 }
 
@@ -106,19 +114,12 @@ function initializeGameState(room: Room): SharedGameState {
 // Store AI intervals per room
 const aiIntervals: Map<string, NodeJS.Timeout[]> = new Map();
 
-// AI difficulty settings
-const AI_DIFFICULTY: Record<string, { averageDelay: number; delayStdDev: number }> = {
-    easy: { averageDelay: 4000, delayStdDev: 1500 },
-    normal: { averageDelay: 2000, delayStdDev: 800 },
-    hard: { averageDelay: 800, delayStdDev: 300 },
-};
-
 function getAIDelay(baseDelay: number, stdDev: number): number {
     // Box-Muller transform for normal distribution
     const u1 = Math.random();
     const u2 = Math.random();
     const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
-    return Math.max(200, Math.round(baseDelay + z * stdDev));
+    return Math.max(AI_MIN_DELAY_MS, Math.round(baseDelay + z * stdDev));
 }
 
 // Get valid moves for an AI player
@@ -189,7 +190,7 @@ function getValidMovesForAI(state: SharedGameState, playerId: string): ValidMove
         }
 
         // Can start new Dutch pile?
-        if (card.number === 1 && state.dutchPiles.length < 26) {
+        if (card.number === 1 && state.dutchPiles.length < MAX_DUTCH_PILES) {
             const priority = pile === 'blitz' ? 110 : pile === 'wood' ? 60 : 40;
             moves.push({ sourcePile: pile, sourceIndex: index, targetType: 'dutch', targetIndex: -1, priority, card });
         }
@@ -238,7 +239,9 @@ function executeAIMoveOnState(state: SharedGameState, playerId: string, move: Va
 
     if (move.targetType === 'dutch') {
         if (move.targetIndex === -1) {
-            // Start new Dutch pile
+            // Start new Dutch pile - card MUST be a 1
+            if (card.number !== 1) return null;
+
             newDutchPiles = [...state.dutchPiles, {
                 id: `dutch-${newNextDutchLetter}`,
                 letter: newNextDutchLetter,
@@ -248,7 +251,12 @@ function executeAIMoveOnState(state: SharedGameState, playerId: string, move: Va
             }];
             newNextDutchLetter = String.fromCharCode(newNextDutchLetter.charCodeAt(0) + 1);
         } else {
-            // Add to existing pile
+            // Add to existing pile - validate it's the right color and next number
+            const targetPile = state.dutchPiles[move.targetIndex];
+            if (!targetPile || targetPile.cards.length === 0) return null;
+            const topCard = targetPile.cards[targetPile.cards.length - 1];
+            if (topCard.color !== card.color || topCard.number !== card.number - 1) return null;
+
             newDutchPiles = state.dutchPiles.map((pile, i) => {
                 if (i === move.targetIndex) {
                     const newCards = [...pile.cards, card!];
@@ -271,6 +279,7 @@ function executeAIMoveOnState(state: SharedGameState, playerId: string, move: Va
         dutchPiles: newDutchPiles,
         nextDutchLetter: newNextDutchLetter,
         lastActionTimestamp: Date.now(),
+        lastProgressTimestamp: Date.now(), // This is meaningful progress
     };
 }
 
@@ -304,6 +313,7 @@ function flipToWoodForAI(state: SharedGameState, playerId: string): SharedGameSt
         ...state,
         players: newPlayers,
         lastActionTimestamp: Date.now(),
+        // Note: Do NOT update lastProgressTimestamp - flipping cards is not meaningful progress
     };
 }
 
@@ -327,6 +337,41 @@ function shuffleAllHandsOnState(state: SharedGameState): SharedGameState {
         ...state,
         players: newPlayers,
         lastActionTimestamp: Date.now(),
+        lastProgressTimestamp: Date.now(), // Reset progress timer after shuffle
+    };
+}
+
+// Calculate and update scores when a round ends
+function endRoundWithScores(state: SharedGameState, winnerId: string): SharedGameState {
+    // Count cards in Dutch piles by symbol
+    const dutchCardCounts: Record<DeckSymbol, number> = {
+        carriage: 0,
+        bucket: 0,
+        plow: 0,
+        pump: 0,
+    };
+
+    for (const pile of state.dutchPiles) {
+        for (const card of pile.cards) {
+            dutchCardCounts[card.symbol]++;
+        }
+    }
+
+    // Calculate new scores (accumulate from previous)
+    const newScores = { ...state.scores };
+    for (const player of state.players) {
+        const blitzPenalty = player.blitzPile.length * -2;
+        const dutchPoints = dutchCardCounts[player.symbol];
+        const roundScore = blitzPenalty + dutchPoints;
+        newScores[player.id] = (newScores[player.id] || 0) + roundScore;
+    }
+
+    return {
+        ...state,
+        phase: 'roundEnd',
+        roundWinner: winnerId,
+        scores: newScores,
+        lastActionTimestamp: Date.now(),
     };
 }
 
@@ -339,7 +384,8 @@ function startAIForRoom(roomId: string, room: Room, io: any): void {
     const aiPlayers = room.players.filter(p => p.isAI);
     if (aiPlayers.length === 0) return;
 
-    const difficulty = AI_DIFFICULTY[room.gameSettings?.aiDifficulty || 'normal'];
+    const difficultyKey = room.gameSettings?.aiDifficulty || 'normal';
+    const difficulty = AI_DIFFICULTY_SETTINGS[difficultyKey];
     const intervals: NodeJS.Timeout[] = [];
 
     for (const aiPlayer of aiPlayers) {
@@ -396,12 +442,8 @@ function startAIForRoom(roomId: string, room: Room, io: any): void {
                 // Check for blitz (round win)
                 const updatedPlayer = newState.players.find(p => p.id === aiPlayer.id);
                 if (updatedPlayer && updatedPlayer.blitzPile.length === 0) {
-                    // AI won the round!
-                    const finalState: SharedGameState = {
-                        ...newState,
-                        phase: 'roundEnd',
-                        roundWinner: aiPlayer.id,
-                    };
+                    // AI won the round - calculate and accumulate scores
+                    const finalState = endRoundWithScores(newState, aiPlayer.id);
                     gameStates.set(roomId, finalState);
                     io.to(roomId).emit('message', { type: 'gameStateSync', gameState: finalState } as ServerMessage);
                     stopAIForRoom(roomId);
@@ -413,13 +455,15 @@ function startAIForRoom(roomId: string, room: Room, io: any): void {
             const is1Card = moves.length > 0 && moves[0].card.number === 1 && moves[0].targetType === 'dutch';
             let baseDelay: number;
             if (moves.length === 0) {
-                baseDelay = difficulty.averageDelay * 0.4;  // Flip faster
+                // Flip faster, but scale with difficulty
+                baseDelay = difficulty.averageDelay * AI_FLIP_DELAY_MULTIPLIER;
             } else if (is1Card) {
-                baseDelay = Math.min(2000, difficulty.averageDelay * 0.2);  // 1 cards very fast
+                // 1 cards faster, but still respect difficulty - use 50% of base delay
+                baseDelay = difficulty.averageDelay * AI_PRIORITY_CARD_DELAY_MULTIPLIER;
             } else {
                 baseDelay = difficulty.averageDelay;
             }
-            const delay = getAIDelay(baseDelay, difficulty.delayStdDev * 0.5);
+            const delay = getAIDelay(baseDelay, difficulty.delayStdDev);
 
             const timeout = setTimeout(runAITurn, delay);
             // Update the interval for this AI player
@@ -461,7 +505,6 @@ app.prepare().then(() => {
     });
 
     io.on('connection', (socket) => {
-        console.log('Client connected:', socket.id);
         let currentPlayerId: string | null = null;
         let currentRoomId: string | null = null;
 
@@ -709,8 +752,8 @@ app.prepare().then(() => {
 
                     const room = rooms.get(currentRoomId);
                     if (!room || room.hostId !== currentPlayerId) return;
-                    if (room.players.length < 2) {
-                        socket.emit('message', { type: 'error', message: 'Need at least 2 players' } as ServerMessage);
+                    if (room.players.length < MIN_PLAYERS_TO_START) {
+                        socket.emit('message', { type: 'error', message: `Need at least ${MIN_PLAYERS_TO_START} players` } as ServerMessage);
                         return;
                     }
 
@@ -778,23 +821,14 @@ app.prepare().then(() => {
                         }
                     } else if (action.type === 'blitz') {
                         // Player called blitz - they won!
-                        newState = {
-                            ...gameState,
-                            phase: 'roundEnd',
-                            roundWinner: action.playerId,
-                            lastActionTimestamp: Date.now(),
-                        };
+                        newState = endRoundWithScores(gameState, action.playerId);
                     }
 
                     if (newState) {
                         // Check for blitz (round win)
                         const updatedPlayer = newState.players.find(p => p.id === action.playerId);
                         if (updatedPlayer && updatedPlayer.blitzPile.length === 0 && newState.phase !== 'roundEnd') {
-                            newState = {
-                                ...newState,
-                                phase: 'roundEnd',
-                                roundWinner: action.playerId,
-                            };
+                            newState = endRoundWithScores(newState, action.playerId);
                             stopAIForRoom(currentRoomId);
                         }
 
@@ -837,6 +871,7 @@ app.prepare().then(() => {
                         currentRound: gameState.currentRound + 1,
                         roundWinner: null,
                         lastActionTimestamp: Date.now(),
+                        lastProgressTimestamp: Date.now(),
                     };
 
                     gameStates.set(currentRoomId, newGameState);
@@ -877,7 +912,6 @@ app.prepare().then(() => {
         }
 
         socket.on('disconnect', () => {
-            console.log('Client disconnected:', socket.id);
             const playerId = playerSockets.get(socket.id);
             if (playerId) {
                 const roomId = playerRooms.get(playerId);
@@ -889,7 +923,7 @@ app.prepare().then(() => {
                             player.isConnected = false;
                             io.to(roomId).emit('message', { type: 'roomUpdated', room } as ServerMessage);
 
-                            // After 30 seconds, remove disconnected player
+                            // After timeout, remove disconnected player
                             setTimeout(() => {
                                 const currentRoom = rooms.get(roomId);
                                 if (currentRoom) {
@@ -905,7 +939,7 @@ app.prepare().then(() => {
                                     }
                                 }
                                 playerRooms.delete(playerId);
-                            }, 30000);
+                            }, DISCONNECTED_PLAYER_TIMEOUT_MS);
                         }
                     }
                 }
