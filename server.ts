@@ -209,10 +209,23 @@ function getValidMovesForAI(state: SharedGameState, playerId: string): ValidMove
             }
         }
 
-        // Can start new Dutch pile?
+        // Can start new Dutch pile at a random empty position?
         if (card.number === 1 && state.dutchPiles.length < MAX_DUTCH_PILES) {
-            const priority = pile === 'blitz' ? 110 : pile === 'wood' ? 60 : 40;
-            moves.push({ sourcePile: pile, sourceIndex: index, targetType: 'dutch', targetIndex: -1, priority, card });
+            // Find all empty positions
+            const usedPositions = new Set(state.dutchPiles.map(p => p.letter.charCodeAt(0) - 'a'.charCodeAt(0)));
+            const emptyPositions: number[] = [];
+            for (let pos = 0; pos < MAX_DUTCH_PILES; pos++) {
+                if (!usedPositions.has(pos)) {
+                    emptyPositions.push(pos);
+                }
+            }
+            if (emptyPositions.length > 0) {
+                // Pick a random empty position for the bot
+                const randomPosition = emptyPositions[Math.floor(Math.random() * emptyPositions.length)];
+                const priority = pile === 'blitz' ? 110 : pile === 'wood' ? 60 : 40;
+                // Use -(position + 1) encoding for specific position
+                moves.push({ sourcePile: pile, sourceIndex: index, targetType: 'dutch', targetIndex: -(randomPosition + 1), priority, card });
+            }
         }
 
         // Can play to post piles? (only from blitz/wood)
@@ -260,18 +273,33 @@ function executeAIMoveOnState(state: SharedGameState, playerId: string, move: Va
     let newNextDutchLetter = state.nextDutchLetter;
 
     if (move.targetType === 'dutch') {
-        if (move.targetIndex === -1) {
-            // Start new Dutch pile - card MUST be a 1
+        if (move.targetIndex < 0) {
+            // Start new Dutch pile at a specific position
+            // targetIndex encoding: -1 means position 0, -2 means position 1, etc.
+            // Formula: position = -(targetIndex + 1)
             if (card.number !== 1) return null;
 
+            const position = -(move.targetIndex + 1);
+
+            // Ensure position is valid and not already taken
+            const letter = String.fromCharCode('a'.charCodeAt(0) + position);
+            const positionTaken = state.dutchPiles.some(p => p.letter === letter);
+            if (positionTaken || position >= MAX_DUTCH_PILES || position < 0) return null;
+
             newDutchPiles = [...state.dutchPiles, {
-                id: `dutch-${newNextDutchLetter}`,
-                letter: newNextDutchLetter,
+                id: `dutch-${letter}`,
+                letter: letter,
                 cards: [card],
                 color: card.color,
                 isComplete: false,
             }];
-            newNextDutchLetter = String.fromCharCode(newNextDutchLetter.charCodeAt(0) + 1);
+            // Update nextDutchLetter to be the first unused letter
+            let nextLetter = 'a';
+            const usedLetters = new Set(newDutchPiles.map(p => p.letter));
+            while (usedLetters.has(nextLetter) && nextLetter <= 'p') {
+                nextLetter = String.fromCharCode(nextLetter.charCodeAt(0) + 1);
+            }
+            newNextDutchLetter = nextLetter;
         } else {
             // Add to existing pile - validate it's the right color and next number
             const targetPile = state.dutchPiles[move.targetIndex];

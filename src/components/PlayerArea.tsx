@@ -329,10 +329,13 @@ export function PlayerArea({
                 </div>
             </div>
 
-            {/* Hand (face down) - draggable to wood pile */}
+            {/* Hand (face down) - draggable to wood pile, clickable to flip */}
             <div className="flex flex-col items-center">
                 <span className="text-xs text-gray-400 mb-1">HAND</span>
-                <div className="relative">
+                <div
+                    className="relative cursor-pointer"
+                    onClick={isCurrentPlayer && onFlipToWood ? onFlipToWood : undefined}
+                >
                     {/* Badge */}
                     {player.hand.length > 0 && (
                         <div className="absolute -top-2 -right-2 z-10 bg-blue-600 text-white text-sm font-bold rounded-full w-6 h-6 flex items-center justify-center">

@@ -151,7 +151,7 @@ export function MultiplayerGameBoard({
         if (isValid) {
             // Send action to server - server will update state and broadcast
             onGameAction({
-                type: targetType === 'dutch' ? (targetIndex === -1 ? 'startDutchPile' : 'playToDutch') : 'playToPost',
+                type: targetType === 'dutch' ? (targetIndex < 0 ? 'startDutchPile' : 'playToDutch') : 'playToPost',
                 playerId,
                 sourcePile,
                 sourceIndex,
@@ -254,13 +254,23 @@ export function MultiplayerGameBoard({
 
         // Target selection mode
         if (inputMode === 'selectingTarget' && selectedSource) {
-            if (key >= 'a' && key <= 'z') {
-                const dutchIndex = localState.dutchPiles.findIndex(p => p.letter === key);
-                playToTarget('dutch', dutchIndex);
+            if (key >= 'a' && key <= 'p') {
+                // Check if there's an existing pile at this position
+                const existingPile = localState.dutchPiles.find(p => p.letter === key);
+                if (existingPile) {
+                    // Play to existing pile
+                    const pileIndex = localState.dutchPiles.findIndex(p => p.id === existingPile.id);
+                    playToTarget('dutch', pileIndex);
+                } else {
+                    // Start new pile at this position using -(position + 1) encoding
+                    const position = key.charCodeAt(0) - 'a'.charCodeAt(0);
+                    playToTarget('dutch', -(position + 1));
+                }
                 return;
             }
-            if (key === 'Enter') {
-                playToTarget('dutch', -1);
+            // Letters q-z are not valid positions
+            if (key >= 'q' && key <= 'z') {
+                soundManager.play('invalidMove');
                 return;
             }
         }
@@ -269,11 +279,6 @@ export function MultiplayerGameBoard({
         if ((inputMode === 'idle' || inputMode === 'typing') && !selectedSource) {
             // No-typing mode: spacebar flips
             if (noTypingMode && key === ' ') {
-                if (humanPlayer.blitzPile.length === 0) {
-                    soundManager.play('blitz');
-                    onGameAction({ type: 'blitz', playerId, timestamp: Date.now() });
-                    return;
-                }
                 // Send flip action to server - server will update state
                 onGameAction({ type: 'flipToWood', playerId, timestamp: Date.now() });
                 soundManager.play('flip');
@@ -298,20 +303,12 @@ export function MultiplayerGameBoard({
 
                 // Check word completion
                 if (currentWord && checkWord(newInput, currentWord)) {
-                    if (currentWord.toUpperCase() === 'BLITZ' && humanPlayer.blitzPile.length === 0) {
-                        setCurrentInput('');
-                        setInputMode('idle');
-                        soundManager.play('blitz');
-                        onGameAction({ type: 'blitz', playerId, timestamp: Date.now() });
-                        // Server will update phase to roundEnd
-                    } else {
-                        // Send flip action to server - server will update state
-                        onGameAction({ type: 'flipToWood', playerId, timestamp: Date.now() });
-                        setCurrentInput('');
-                        setCurrentWord(getRandomWord());
-                        setInputMode('idle');
-                        soundManager.play('flip');
-                    }
+                    // Send flip action to server - server will update state
+                    onGameAction({ type: 'flipToWood', playerId, timestamp: Date.now() });
+                    setCurrentInput('');
+                    setCurrentWord(getRandomWord());
+                    setInputMode('idle');
+                    soundManager.play('flip');
                 }
             }
         }
@@ -375,7 +372,7 @@ export function MultiplayerGameBoard({
 
         if (isValid) {
             onGameAction({
-                type: targetType === 'dutch' ? (targetIndex === -1 ? 'startDutchPile' : 'playToDutch') : 'playToPost',
+                type: targetType === 'dutch' ? (targetIndex < 0 ? 'startDutchPile' : 'playToDutch') : 'playToPost',
                 playerId,
                 sourcePile,
                 sourceIndex,
@@ -596,7 +593,6 @@ export function MultiplayerGameBoard({
                                     currentWord={currentWord}
                                     currentInput={currentInput}
                                     isActive={inputMode === 'typing'}
-                                    blitzMode={humanPlayer.blitzPile.length === 0}
                                     noTypingMode={noTypingMode}
                                     onSpacebarClick={() => handleKeyPress(' ')}
                                 />

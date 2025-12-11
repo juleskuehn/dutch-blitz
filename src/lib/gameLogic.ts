@@ -220,22 +220,33 @@ export function playToDutchPile(
     const dutchPiles = [...state.dutchPiles];
     let nextDutchLetter = state.nextDutchLetter;
 
-    if (dutchPileIndex === -1) {
-        // Starting a new Dutch pile
+    if (dutchPileIndex < 0) {
+        // Starting a new Dutch pile at a specific position
+        // -1 = position 0 (letter 'a'), -2 = position 1 (letter 'b'), etc.
         if (!canStartDutchPile(card)) return null;
+
+        const position = -(dutchPileIndex + 1);
+        const letter = String.fromCharCode('a'.charCodeAt(0) + position);
+
+        // Check if position is already taken
+        const positionTaken = dutchPiles.some(p => p.letter === letter);
+        if (positionTaken || position >= 16) return null;
 
         dutchPiles.push({
             id: generateId(),
-            letter: nextDutchLetter,
+            letter: letter,
             cards: [card],
             color: card.color,
             isComplete: false,
         });
-        // Move to next letter, skipping 'i' (looks too much like lowercase L)
-        nextDutchLetter = String.fromCharCode(nextDutchLetter.charCodeAt(0) + 1);
-        if (nextDutchLetter === 'i') {
-            nextDutchLetter = 'j';
+
+        // Update nextDutchLetter to first unused letter
+        const usedLetters = new Set(dutchPiles.map(p => p.letter));
+        let newNextLetter = 'a';
+        while (usedLetters.has(newNextLetter) && newNextLetter <= 'p') {
+            newNextLetter = String.fromCharCode(newNextLetter.charCodeAt(0) + 1);
         }
+        nextDutchLetter = newNextLetter;
     } else {
         // Playing to existing pile
         const dutchPile = dutchPiles[dutchPileIndex];

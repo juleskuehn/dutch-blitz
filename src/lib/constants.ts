@@ -20,7 +20,11 @@ export const DUTCH_POINTS_PER_CARD = 1;
 // Game Rules
 export const MAX_PLAYERS = 4;
 export const MIN_PLAYERS_TO_START = 2;
-export const MAX_DUTCH_PILES = 26; // One per letter a-z
+export const MAX_DUTCH_PILES = 16; // Fixed 16 positions (2 rows of 8)
+
+// Dutch pile grid configuration
+export const DUTCH_PILE_COLUMNS = 8;
+export const DUTCH_PILE_ROWS = 2;
 
 // Initial Deal Validation
 export const MAX_INITIAL_DEAL_SUM = 30;
@@ -28,9 +32,9 @@ export const MAX_INITIAL_DEAL_SUM = 30;
 // AI Configuration
 // These settings control how long a bot waits between their own actions
 export const AI_DIFFICULTY_SETTINGS = {
-    easy: { averageDelay: 4000, delayStdDev: 1500 },
-    normal: { averageDelay: 2000, delayStdDev: 800 },
-    hard: { averageDelay: 800, delayStdDev: 300 },
+    easy: { averageDelay: 4000, delayStdDev: 2000 },
+    normal: { averageDelay: 2500, delayStdDev: 1250 },
+    hard: { averageDelay: 1000, delayStdDev: 500 },
 } as const;
 
 export const AI_MIN_DELAY_MS = 200;
@@ -41,9 +45,9 @@ export const AI_PRIORITY_CARD_DELAY_MULTIPLIER = 0.5;
 // These simulate the time humans need to notice changes and scan for moves
 // When the game state changes (someone else plays), bots need "reaction time" to notice
 export const AI_REACTION_TIME_SETTINGS = {
-    easy: { baseReactionTime: 1500, reactionStdDev: 600 },
-    normal: { baseReactionTime: 800, reactionStdDev: 350 },
-    hard: { baseReactionTime: 400, reactionStdDev: 150 },
+    easy: { baseReactionTime: 3000, reactionStdDev: 1200 },
+    normal: { baseReactionTime: 1600, reactionStdDev: 700 },
+    hard: { baseReactionTime: 800, reactionStdDev: 300 },
 } as const;
 
 // Chance (0-1) that a bot "misses" a newly available move due to scanning elsewhere

@@ -1,7 +1,8 @@
 'use client';
 
+import { DUTCH_PILE_COLUMNS, MAX_DUTCH_PILES } from '@/lib/constants';
 import { DutchPile as DutchPileType, PileType } from '@/types/game';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Card, PileDepth } from './Card';
 
 interface DutchPilesAreaProps {
@@ -51,6 +52,11 @@ function usePoofAnimation(dutchPiles: DutchPileType[]) {
     return poofingPiles;
 }
 
+// Generate stable position labels (a-p for 16 positions)
+const POSITION_LABELS = Array.from({ length: MAX_DUTCH_PILES }, (_, i) =>
+    String.fromCharCode('a'.charCodeAt(0) + i)
+);
+
 export function DutchPilesArea({
     dutchPiles,
     onSelectPile,
@@ -59,17 +65,41 @@ export function DutchPilesArea({
 }: DutchPilesAreaProps) {
     const poofingPiles = usePoofAnimation(dutchPiles);
     const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
-    const [dragOverNew, setDragOverNew] = useState(false);
 
-    const handleDrop = (e: React.DragEvent, targetIndex: number) => {
+    // Create a map of position -> pile for quick lookup
+    const pilesByPosition = useMemo(() => {
+        const map = new Map<number, DutchPileType>();
+        dutchPiles.forEach(pile => {
+            // Find position by letter
+            const position = pile.letter.charCodeAt(0) - 'a'.charCodeAt(0);
+            if (position >= 0 && position < MAX_DUTCH_PILES) {
+                map.set(position, pile);
+            }
+        });
+        return map;
+    }, [dutchPiles]);
+
+    const handleDrop = (e: React.DragEvent, positionIndex: number) => {
         e.preventDefault();
-        e.stopPropagation(); // Prevent parent from also handling
+        e.stopPropagation();
         setDragOverIndex(null);
         if (!onDropOnDutch) return;
         try {
             const rawData = e.dataTransfer.getData('text/plain');
             const data = JSON.parse(rawData);
-            onDropOnDutch(targetIndex, data.pile, data.index);
+
+            // Check if there's an existing pile at this position
+            const existingPile = pilesByPosition.get(positionIndex);
+            if (existingPile) {
+                // Find the actual index of this pile in dutchPiles array
+                const pileIndex = dutchPiles.findIndex(p => p.id === existingPile.id);
+                onDropOnDutch(pileIndex, data.pile, data.index);
+            } else {
+                // No pile here - this is starting a new pile at this position
+                // Use negative index to indicate new pile at specific position
+                // -1 = position 0, -2 = position 1, etc.
+                onDropOnDutch(-(positionIndex + 1), data.pile, data.index);
+            }
         } catch {
             // Invalid drop data - silently ignore
         }
@@ -88,116 +118,107 @@ export function DutchPilesArea({
         setDragOverIndex(null);
     };
 
-    // Handler for dropping on empty area to start new pile
-    const handleNewPileDrop = (e: React.DragEvent) => {
-        e.preventDefault();
-        setDragOverNew(false);
-        if (!onDropOnDutch) return;
-        try {
-            const rawData = e.dataTransfer.getData('text/plain');
-            const data = JSON.parse(rawData);
-            onDropOnDutch(-1, data.pile, data.index); // -1 = new pile
-        } catch {
-            // Invalid drop data - silently ignore
-        }
-    };
-
     return (
-        <div
-            className="flex flex-col items-center gap-4 p-4 min-h-[200px]"
-            onDrop={handleNewPileDrop}
-            onDragOver={handleDragOver}
-        >
-            {/* Only show label when no piles exist */}
-            {dutchPiles.length === 0 && (
-                <h3 className="text-lg font-bold text-gray-300">DUTCH PILES</h3>
-            )}
+        <div className="flex flex-col items-center gap-2 p-4">
+            {/* Fixed 2 rows x 8 columns grid - always visible */}
+            <div
+                className="grid gap-2"
+                style={{
+                    gridTemplateColumns: `repeat(${DUTCH_PILE_COLUMNS}, minmax(0, 1fr))`,
+                }}
+            >
+                {Array.from({ length: MAX_DUTCH_PILES }).map((_, positionIndex) => {
+                    const pile = pilesByPosition.get(positionIndex);
+                    const letter = POSITION_LABELS[positionIndex];
+                    const isSelected = pile ? selectedTarget === dutchPiles.findIndex(p => p.id === pile.id) : false;
+                    const isComplete = pile?.isComplete ?? false;
+                    const isPoofing = pile ? poofingPiles.has(pile.id) : false;
+                    const isDragOver = dragOverIndex === positionIndex;
 
-            {dutchPiles.length === 0 ? (
-                <div
-                    className={`text-gray-500 italic p-12 border-2 border-dashed rounded-lg transition-colors ${dragOverNew
-                        ? 'border-yellow-400 bg-yellow-500/20 text-yellow-300'
-                        : 'border-gray-600 hover:border-yellow-500 hover:bg-yellow-500/10'
-                        }`}
-                    onDrop={handleNewPileDrop}
-                    onDragOver={handleDragOver}
-                    onDragEnter={() => setDragOverNew(true)}
-                    onDragLeave={() => setDragOverNew(false)}
-                >
-                    Drag a 1 here to start a Dutch pile
-                </div>
-            ) : (
-                <>
-                    <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-4 justify-items-center p-2">
-                        {dutchPiles.map((pile, index) => {
-                            const topCard = pile.cards[pile.cards.length - 1];
-                            const isSelected = selectedTarget === index;
-                            const isComplete = pile.isComplete;
-                            const isPoofing = poofingPiles.has(pile.id);
-
-                            return (
-                                <div
-                                    key={pile.id}
-                                    className={`flex flex-col items-center p-2 rounded-lg ${isComplete ? 'opacity-50' : ''} ${dragOverIndex === index ? 'scale-110 bg-yellow-500/20' : 'hover:bg-gray-700/30'
-                                        } transition-all cursor-pointer`}
-                                    onClick={() => onSelectPile?.(index)}
-                                    onDrop={(e) => handleDrop(e, index)}
-                                    onDragOver={handleDragOver}
-                                    onDragEnter={() => handlePileDragEnter(index)}
-                                    onDragLeave={handlePileDragLeave}
+                    if (pile) {
+                        // Render existing pile
+                        const topCard = pile.cards[pile.cards.length - 1];
+                        return (
+                            <div
+                                key={positionIndex}
+                                className={`flex flex-col items-center p-1 rounded-lg ${isComplete ? 'opacity-50' : ''} ${isDragOver ? 'scale-105 bg-yellow-500/30 ring-2 ring-yellow-400' : 'hover:bg-gray-700/30'
+                                    } transition-all cursor-pointer`}
+                                onClick={() => {
+                                    const pileIndex = dutchPiles.findIndex(p => p.id === pile.id);
+                                    onSelectPile?.(pileIndex);
+                                }}
+                                onDrop={(e) => handleDrop(e, positionIndex)}
+                                onDragOver={handleDragOver}
+                                onDragEnter={() => handlePileDragEnter(positionIndex)}
+                                onDragLeave={handlePileDragLeave}
+                            >
+                                {/* Letter label */}
+                                <span
+                                    className={`text-xs font-bold mb-0.5 ${isSelected ? 'text-yellow-400' : 'text-gray-400'
+                                        }`}
                                 >
-                                    {/* Letter label */}
-                                    <span
-                                        className={`text-sm font-bold mb-1 ${isSelected ? 'text-yellow-400' : 'text-gray-400'
-                                            }`}
-                                    >
-                                        [{pile.letter.toUpperCase()}]
-                                    </span>
+                                    [{letter.toUpperCase()}]
+                                </span>
 
-                                    {/* Card stack visualization with messy depth and subtle glow effect */}
-                                    <div className="relative">
-                                        {/* Subtle glow animation */}
-                                        {isPoofing && (
-                                            <div
-                                                className="absolute inset-0 -m-1 rounded-lg bg-yellow-400/40 pointer-events-none z-10"
-                                                style={{
-                                                    animation: 'fadeOut 800ms ease-out forwards'
-                                                }}
-                                            />
-                                        )}
-                                        <PileDepth count={pile.cards.length} seed={pile.letter.charCodeAt(0)}>
-                                            <Card
-                                                card={topCard}
-                                                selected={isSelected}
-                                            />
-                                        </PileDepth>
-                                    </div>
+                                {/* Card stack visualization */}
+                                <div className="relative">
+                                    {isPoofing && (
+                                        <div
+                                            className="absolute inset-0 -m-1 rounded-lg bg-yellow-400/40 pointer-events-none z-10"
+                                            style={{
+                                                animation: 'fadeOut 800ms ease-out forwards'
+                                            }}
+                                        />
+                                    )}
+                                    <PileDepth count={pile.cards.length} seed={letter.charCodeAt(0)}>
+                                        <Card
+                                            card={topCard}
+                                            selected={isSelected}
+                                        />
+                                    </PileDepth>
                                 </div>
-                            );
-                        })}
-                        {/* Drop zone for new pile */}
-                        <div
-                            className={`flex flex-col items-center justify-center p-2 rounded-lg border-2 border-dashed min-h-[100px] min-w-[70px] transition-all cursor-pointer ${dragOverNew
-                                    ? 'border-yellow-400 bg-yellow-500/20'
-                                    : 'border-gray-600 hover:border-yellow-500 hover:bg-yellow-500/10'
-                                }`}
-                            onDrop={handleNewPileDrop}
-                            onDragOver={handleDragOver}
-                            onDragEnter={() => setDragOverNew(true)}
-                            onDragLeave={() => setDragOverNew(false)}
-                        >
-                            <span className="text-gray-500 text-xs text-center">Drop 1<br />here</span>
-                        </div>
-                    </div>
-                </>
-            )}
+                            </div>
+                        );
+                    } else {
+                        // Render empty slot - use same dimensions as PileDepth for consistency
+                        // PileDepth uses: width = 64 + maxDepth*2 + 8*2 = 64 + 10 + 16 = 90
+                        //                 height = 96 + 10 + 16 = 122
+                        return (
+                            <div
+                                key={positionIndex}
+                                className={`flex flex-col items-center p-1 rounded-lg transition-all ${isDragOver
+                                    ? 'bg-yellow-500/20 scale-105'
+                                    : 'hover:bg-gray-700/20'
+                                    }`}
+                                onDrop={(e) => handleDrop(e, positionIndex)}
+                                onDragOver={handleDragOver}
+                                onDragEnter={() => handlePileDragEnter(positionIndex)}
+                                onDragLeave={handlePileDragLeave}
+                            >
+                                {/* Letter label */}
+                                <span className="text-xs font-bold mb-0.5 text-gray-500">
+                                    [{letter.toUpperCase()}]
+                                </span>
+
+                                {/* Empty slot placeholder - same size as PileDepth */}
+                                <div
+                                    className={`relative flex items-center justify-center rounded-lg border-2 border-dashed transition-colors ${isDragOver ? 'border-yellow-400 bg-yellow-500/10' : 'border-gray-600/50'
+                                        }`}
+                                    style={{ width: 90, height: 122 }}
+                                >
+                                    <span className={`text-2xl ${isDragOver ? 'text-yellow-400' : 'text-gray-600'}`}>
+                                        {isDragOver ? '1' : '·'}
+                                    </span>
+                                </div>
+                            </div>
+                        );
+                    }
+                })}
+            </div>
 
             {/* Instructions */}
-            <div className="text-xs text-gray-500 mt-2">
-                {dutchPiles.length > 0
-                    ? 'Drag card to a pile or press its letter key · Drag 1 anywhere here to start new pile'
-                    : 'Drag a 1 card here to start a Dutch pile'
-                }
+            <div className="text-xs text-gray-500 mt-1">
+                Drag card to a pile or press its letter key · Drag a 1 to any empty slot
             </div>
         </div>
     );
