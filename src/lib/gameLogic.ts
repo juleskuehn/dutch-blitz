@@ -16,6 +16,7 @@ import {
     MAX_INITIAL_DEAL_SUM,
     POST_PILE_COUNT,
 } from './constants';
+import { computeFlipToWood } from './shared';
 
 // Generate a unique ID
 export function generateId(): string {
@@ -393,50 +394,24 @@ export function movePostToPost(
 }
 
 // Flip cards from hand to wood pile (3 at a time)
-// Per rules: "Turning over cards other than in groups of threes is not permitted."
-// When hand has < 3 cards: pick up wood pile (face down), put remaining hand cards on top,
-// then continue flipping 3 at a time.
-//
-// Array conventions:
-// - Hand: index 0 = TOP of deck (face down, what you grab first)
-// - Wood pile: index (length-1) = TOP of pile (face up, what's visible/playable)
+// Uses shared computeFlipToWood for the core logic
 export function flipToWood(state: GameState, playerId: string): GameState | null {
     const playerIndex = state.players.findIndex(p => p.id === playerId);
     if (playerIndex === -1) return null;
 
-    const player = { ...state.players[playerIndex] };
+    const player = state.players[playerIndex];
+    const result = computeFlipToWood(player.hand, player.woodPile, CARDS_TO_FLIP);
 
-    // If hand has fewer than 3 cards, we need to recycle the wood pile first
-    if (player.hand.length < CARDS_TO_FLIP) {
-        if (player.woodPile.length === 0 && player.hand.length === 0) {
-            return null; // Nothing to flip at all
-        }
+    if (!result) return null;
 
-        // Pick up wood pile and turn it face down into hand.
-        // Wood pile: bottom at index 0, top at end.
-        // Hand: top at index 0, bottom at end.
-        // When flipping wood pile over, wood's bottom (index 0) becomes hand's top (index 0).
-        // Then remaining hand cards go ON TOP (prepended).
-        // Per rules: "Without shuffling, he will turn them face down in his hand"
-        player.hand = [...player.hand, ...player.woodPile];
-        player.woodPile = [];
-
-        // If still not enough cards to flip, nothing more to do
-        if (player.hand.length === 0) {
-            return null;
-        }
-    }
-
-    // Flip cards from TOP of hand (start of array)
-    // When you flip 3 face-down cards, the last one ends up face-up on top of wood pile
-    const cardsToFlip = Math.min(CARDS_TO_FLIP, player.hand.length);
-    const flippedCards = player.hand.slice(0, cardsToFlip);
-
-    player.woodPile = [...player.woodPile, ...flippedCards];
-    player.hand = player.hand.slice(cardsToFlip);
+    const newPlayer = {
+        ...player,
+        hand: result.newHand,
+        woodPile: result.newWoodPile,
+    };
 
     const newPlayers = [...state.players];
-    newPlayers[playerIndex] = player;
+    newPlayers[playerIndex] = newPlayer;
 
     return {
         ...state,

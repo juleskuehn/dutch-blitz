@@ -26,6 +26,7 @@ export const MAX_DUTCH_PILES = 26; // One per letter a-z
 export const MAX_INITIAL_DEAL_SUM = 30;
 
 // AI Configuration
+// These settings control how long a bot waits between their own actions
 export const AI_DIFFICULTY_SETTINGS = {
     easy: { averageDelay: 4000, delayStdDev: 1500 },
     normal: { averageDelay: 2000, delayStdDev: 800 },
@@ -35,6 +36,23 @@ export const AI_DIFFICULTY_SETTINGS = {
 export const AI_MIN_DELAY_MS = 200;
 export const AI_FLIP_DELAY_MULTIPLIER = 0.6;
 export const AI_PRIORITY_CARD_DELAY_MULTIPLIER = 0.5;
+
+// AI Reaction Time Settings
+// These simulate the time humans need to notice changes and scan for moves
+// When the game state changes (someone else plays), bots need "reaction time" to notice
+export const AI_REACTION_TIME_SETTINGS = {
+    easy: { baseReactionTime: 1500, reactionStdDev: 600 },
+    normal: { baseReactionTime: 800, reactionStdDev: 350 },
+    hard: { baseReactionTime: 400, reactionStdDev: 150 },
+} as const;
+
+// Chance (0-1) that a bot "misses" a newly available move due to scanning elsewhere
+// They'll catch it on their next check cycle
+export const AI_MISS_OPPORTUNITY_CHANCE = {
+    easy: 0.4,    // 40% chance to miss a reactive play
+    normal: 0.25, // 25% chance to miss
+    hard: 0.1,    // 10% chance to miss
+} as const;
 
 // Timing
 export const STUCK_DETECTION_TIMEOUT_MS = 30000;

@@ -12,12 +12,15 @@ import {
     AI_DIFFICULTY_SETTINGS,
     AI_FLIP_DELAY_MULTIPLIER,
     AI_MIN_DELAY_MS,
+    AI_MISS_OPPORTUNITY_CHANCE,
     AI_NAMES,
     AI_PRIORITY_CARD_DELAY_MULTIPLIER,
+    AI_REACTION_TIME_SETTINGS,
     DISCONNECTED_PLAYER_TIMEOUT_MS,
     MAX_DUTCH_PILES,
     MIN_PLAYERS_TO_START,
 } from './src/lib/constants';
+import { computeFlipToWood } from './src/lib/shared';
 import { Card, CardColor, DeckSymbol, PlayerState } from './src/types/game';
 import {
     ClientMessage,
@@ -114,12 +117,29 @@ function initializeGameState(room: Room): SharedGameState {
 // Store AI intervals per room
 const aiIntervals: Map<string, NodeJS.Timeout[]> = new Map();
 
+// Track game state version each AI has "seen" (to add reaction time when state changes)
+// Key format: `${roomId}:${playerId}`
+const aiLastSeenStateVersion: Map<string, number> = new Map();
+// Track the current state version per room (increments whenever game state changes)
+const roomStateVersions: Map<string, number> = new Map();
+
 function getAIDelay(baseDelay: number, stdDev: number): number {
     // Box-Muller transform for normal distribution
     const u1 = Math.random();
     const u2 = Math.random();
     const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
     return Math.max(AI_MIN_DELAY_MS, Math.round(baseDelay + z * stdDev));
+}
+
+function getReactionDelay(difficultyKey: keyof typeof AI_REACTION_TIME_SETTINGS): number {
+    const settings = AI_REACTION_TIME_SETTINGS[difficultyKey];
+    return getAIDelay(settings.baseReactionTime, settings.reactionStdDev);
+}
+
+// Increment room state version (call this whenever game state changes from non-AI actions)
+function incrementRoomStateVersion(roomId: string): void {
+    const current = roomStateVersions.get(roomId) || 0;
+    roomStateVersions.set(roomId, current + 1);
 }
 
 // Get valid moves for an AI player
@@ -219,16 +239,18 @@ function executeAIMoveOnState(state: SharedGameState, playerId: string, move: Va
     const newPlayers = [...state.players];
     newPlayers[playerIndex] = player;
 
+    // Copy mutable arrays
+    player.blitzPile = [...player.blitzPile];
+    player.woodPile = [...player.woodPile];
+    player.postPiles = player.postPiles.map(p => [...p]);
+
     // Remove card from source
     let card: Card | undefined;
     if (move.sourcePile === 'blitz') {
-        player.blitzPile = [...player.blitzPile];
         card = player.blitzPile.pop();
     } else if (move.sourcePile === 'wood') {
-        player.woodPile = [...player.woodPile];
         card = player.woodPile.pop();
     } else {
-        player.postPiles = player.postPiles.map((p, i) => i === move.sourceIndex ? [...p] : p);
         card = player.postPiles[move.sourceIndex].pop();
     }
 
@@ -268,9 +290,20 @@ function executeAIMoveOnState(state: SharedGameState, playerId: string, move: Va
         player.cardsPlayedToDutch = (player.cardsPlayedToDutch || 0) + 1;
     } else {
         // Play to post pile
-        player.postPiles = player.postPiles.map((p, i) =>
-            i === move.targetIndex ? [...p, card!] : p
-        );
+        player.postPiles[move.targetIndex].push(card);
+    }
+
+    // Auto-fill any empty post piles from blitz
+    // Per rules: "If a player uses a card from the Post Piles, the empty space 
+    // is filled with the top card of his Blitz Pile."
+    // This should happen immediately after ANY move that could leave a post pile empty
+    for (let i = 0; i < player.postPiles.length; i++) {
+        if (player.postPiles[i].length === 0 && player.blitzPile.length > 0) {
+            const blitzTop = player.blitzPile.pop();
+            if (blitzTop) {
+                player.postPiles[i] = [blitzTop];
+            }
+        }
     }
 
     return {
@@ -287,39 +320,20 @@ function flipToWoodForAI(state: SharedGameState, playerId: string): SharedGameSt
     const playerIndex = state.players.findIndex(p => p.id === playerId);
     if (playerIndex === -1) return null;
 
-    const player = { ...state.players[playerIndex] };
+    const player = state.players[playerIndex];
+
+    // Use shared flip logic
+    const result = computeFlipToWood(player.hand, player.woodPile, 3);
+    if (!result) return null;
+
+    const newPlayer = {
+        ...player,
+        hand: result.newHand,
+        woodPile: result.newWoodPile,
+    };
+
     const newPlayers = [...state.players];
-    newPlayers[playerIndex] = player;
-
-    // Copy arrays
-    player.hand = [...player.hand];
-    player.woodPile = [...player.woodPile];
-
-    // Array conventions:
-    // - Hand: index 0 = TOP of deck (face down, what you grab first)
-    // - Wood pile: index (length-1) = TOP of pile (face up, what's visible/playable)
-
-    // If hand has fewer than 3 cards, we need to recycle the wood pile first
-    if (player.hand.length < 3) {
-        if (player.woodPile.length === 0 && player.hand.length === 0) {
-            return null; // Nothing to flip at all
-        }
-
-        // Pick up wood pile and turn it face down into hand.
-        // Wood's bottom (index 0) becomes hand's top (index 0).
-        // Remaining hand cards go ON TOP (prepended).
-        player.hand = [...player.hand, ...player.woodPile];
-        player.woodPile = [];
-
-        if (player.hand.length === 0) {
-            return null;
-        }
-    }
-
-    // Flip cards from TOP of hand (start of array)
-    const cardsToFlip = Math.min(3, player.hand.length);
-    const flippedCards = player.hand.splice(0, cardsToFlip);
-    player.woodPile.push(...flippedCards);
+    newPlayers[playerIndex] = newPlayer;
 
     return {
         ...state,
@@ -396,11 +410,23 @@ function startAIForRoom(roomId: string, room: Room, io: any): void {
     const aiPlayers = room.players.filter(p => p.isAI);
     if (aiPlayers.length === 0) return;
 
-    const difficultyKey = room.gameSettings?.aiDifficulty || 'normal';
+    const difficultyKey = (room.gameSettings?.aiDifficulty || 'normal') as keyof typeof AI_DIFFICULTY_SETTINGS;
     const difficulty = AI_DIFFICULTY_SETTINGS[difficultyKey];
+    const missChance = AI_MISS_OPPORTUNITY_CHANCE[difficultyKey];
     const intervals: NodeJS.Timeout[] = [];
 
+    // Initialize state version tracking for this room
+    roomStateVersions.set(roomId, 0);
+
     for (const aiPlayer of aiPlayers) {
+        // Initialize the "seen" state version for this AI
+        const aiKey = `${roomId}:${aiPlayer.id}`;
+        aiLastSeenStateVersion.set(aiKey, 0);
+
+        // Track what moves were available last time this AI checked
+        // This helps us detect "new" opportunities that require reaction time
+        let lastKnownMoveSignature = '';
+
         const runAITurn = () => {
             const gameState = gameStates.get(roomId);
             if (!gameState || gameState.phase !== 'playing') {
@@ -421,6 +447,56 @@ function startAIForRoom(roomId: string, room: Room, io: any): void {
             }
 
             const moves = getValidMovesForAI(gameState, aiPlayer.id);
+
+            // Create a signature of currently available Dutch pile moves
+            // This lets us detect when a NEW opportunity appeared (someone else played)
+            const currentDutchMoveSignature = moves
+                .filter(m => m.targetType === 'dutch')
+                .map(m => `${m.sourcePile}${m.sourceIndex}->${m.targetIndex}:${m.card.color}${m.card.number}`)
+                .join('|');
+
+            // Check if there are new Dutch pile opportunities we haven't seen before
+            const hasNewDutchOpportunity = currentDutchMoveSignature !== lastKnownMoveSignature
+                && moves.some(m => m.targetType === 'dutch');
+
+            // Update the signature after checking
+            lastKnownMoveSignature = currentDutchMoveSignature;
+
+            // Check if the game state has changed since we last acted (someone else played)
+            const currentStateVersion = roomStateVersions.get(roomId) || 0;
+            const lastSeenVersion = aiLastSeenStateVersion.get(aiKey) || 0;
+            const stateChangedByOthers = currentStateVersion > lastSeenVersion;
+
+            // If there's a new Dutch opportunity AND the state changed by others,
+            // this is a "reactive" play - add reaction time delay
+            if (hasNewDutchOpportunity && stateChangedByOthers) {
+                // Update our seen version
+                aiLastSeenStateVersion.set(aiKey, currentStateVersion);
+
+                // Simulate chance of "missing" the opportunity while scanning elsewhere
+                if (Math.random() < missChance) {
+                    // Missed it! Just reschedule as normal, will catch it next cycle
+                    const delay = getAIDelay(difficulty.averageDelay, difficulty.delayStdDev);
+                    const timeout = setTimeout(runAITurn, delay);
+                    const roomIntervals = aiIntervals.get(roomId) || [];
+                    const playerIdx = aiPlayers.indexOf(aiPlayer);
+                    roomIntervals[playerIdx] = timeout;
+                    aiIntervals.set(roomId, roomIntervals);
+                    return;
+                }
+
+                // Add reaction time before we can act on the new opportunity
+                const reactionDelay = getReactionDelay(difficultyKey);
+                const timeout = setTimeout(runAITurn, reactionDelay);
+                const roomIntervals = aiIntervals.get(roomId) || [];
+                const playerIdx = aiPlayers.indexOf(aiPlayer);
+                roomIntervals[playerIdx] = timeout;
+                aiIntervals.set(roomId, roomIntervals);
+                return;
+            }
+
+            // Update seen version even if no new opportunity
+            aiLastSeenStateVersion.set(aiKey, currentStateVersion);
 
             let newState: SharedGameState | null = null;
             let actionType: string = 'flipToWood';
@@ -801,6 +877,9 @@ app.prepare().then(() => {
                     const action = msg.action;
                     let newState: SharedGameState | null = null;
 
+                    // Check if this action is from a human player
+                    const isHumanAction = !action.playerId.startsWith('ai-');
+
                     // Apply the action to server state
                     if (action.type === 'flipToWood') {
                         newState = flipToWoodForAI(gameState, action.playerId);
@@ -817,6 +896,11 @@ app.prepare().then(() => {
                                 card: getTopCard(player, action.sourcePile as 'blitz' | 'post' | 'wood', action.sourceIndex || 0)!,
                             };
                             newState = executeAIMoveOnState(gameState, action.playerId, move);
+
+                            // Human playing to Dutch pile - increment state version so bots need reaction time
+                            if (isHumanAction && newState) {
+                                incrementRoomStateVersion(currentRoomId);
+                            }
                         }
                     } else if (action.type === 'playToPost') {
                         const player = gameState.players.find(p => p.id === action.playerId);
