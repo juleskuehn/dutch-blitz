@@ -220,9 +220,10 @@ export function PlayerArea({
                 {player.postPiles.map((pile, i) => {
                     // Show up to 3 cards fanned out vertically
                     const visibleCards = pile.slice(-3);
+                    const keyLabels = ['A', 'S', 'D'];
                     return (
                         <div key={i} className="flex flex-col items-center">
-                            <span className="text-xs text-gray-400 mb-1">POST ({i + 2})</span>
+                            <span className="text-xs text-gray-400 mb-1">POST ({keyLabels[i]})</span>
                             {/* Fixed height container for 3 fanned cards: base card (96px) + 2 offsets (40px) = 136px */}
                             <div
                                 className={`relative h-36 w-16 transition-transform ${dragOverPostIndex === i ? 'scale-110 ring-2 ring-yellow-400 rounded-lg' : ''
@@ -266,7 +267,7 @@ export function PlayerArea({
 
             {/* Blitz pile (with depth visualization) - positioned AFTER post piles per rules */}
             <div className="flex flex-col items-center">
-                <span className="text-xs text-gray-400 mb-1">BLITZ (1)</span>
+                <span className="text-xs text-gray-400 mb-1">BLITZ (F)</span>
                 <div className="relative">
                     {/* Badge */}
                     <div className="absolute -top-2 -right-2 z-10 bg-red-600 text-white text-sm font-bold rounded-full w-6 h-6 flex items-center justify-center">
@@ -302,7 +303,7 @@ export function PlayerArea({
 
             {/* Wood pile (stack) - only top card visible per rules */}
             <div className="flex flex-col items-center">
-                <span className="text-xs text-gray-400 mb-1">WOOD (0)</span>
+                <span className="text-xs text-gray-400 mb-1">WOOD (J)</span>
                 <div
                     className={`relative rounded-lg transition-colors ${dragOverWood ? 'bg-yellow-500/20 ring-2 ring-yellow-400' : ''
                         }`}
@@ -331,7 +332,7 @@ export function PlayerArea({
 
             {/* Hand (face down) - draggable to wood pile, clickable to flip */}
             <div className="flex flex-col items-center">
-                <span className="text-xs text-gray-400 mb-1">HAND</span>
+                <span className="text-xs text-gray-400 mb-1">HAND (H)</span>
                 <div
                     className="relative cursor-pointer"
                     onClick={isCurrentPlayer && onFlipToWood ? onFlipToWood : undefined}

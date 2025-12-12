@@ -19,6 +19,7 @@ export default function RoomPage() {
 
     // Player name - empty on server, load from localStorage on client
     const [playerName, setPlayerName] = useState('');
+    const [nameInput, setNameInput] = useState('');
 
     // Mark as mounted on client
     useEffect(() => {
@@ -34,6 +35,7 @@ export default function RoomPage() {
             if (saved) {
                 startTransition(() => {
                     setPlayerName(saved);
+                    setNameInput(saved);
                 });
             }
         }
@@ -123,6 +125,14 @@ export default function RoomPage() {
 
     // If no name yet, prompt for it
     if (!playerName) {
+        const handleJoinSubmit = () => {
+            if (nameInput.trim()) {
+                const name = nameInput.trim();
+                setPlayerName(name);
+                localStorage.setItem('dutchBlitzPlayerName', name);
+            }
+        };
+
         return (
             <div className="min-h-screen bg-gradient-to-b from-gray-900 to-gray-800 flex items-center justify-center p-4">
                 <div className="bg-gray-800 rounded-xl p-8 max-w-md w-full shadow-2xl border border-gray-700">
@@ -136,10 +146,12 @@ export default function RoomPage() {
                             </label>
                             <input
                                 type="text"
-                                onChange={(e) => {
-                                    const name = e.target.value;
-                                    setPlayerName(name);
-                                    localStorage.setItem('dutchBlitzPlayerName', name);
+                                value={nameInput}
+                                onChange={(e) => setNameInput(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                        handleJoinSubmit();
+                                    }
                                 }}
                                 placeholder="Enter your name..."
                                 maxLength={20}
@@ -148,6 +160,13 @@ export default function RoomPage() {
                             />
                         </div>
                         {error && <p className="text-red-400 text-sm">{error}</p>}
+                        <button
+                            onClick={handleJoinSubmit}
+                            disabled={!nameInput.trim()}
+                            className="w-full py-3 bg-yellow-500 hover:bg-yellow-400 disabled:bg-gray-600 disabled:text-gray-400 text-black font-bold rounded-lg transition-colors"
+                        >
+                            Join Room
+                        </button>
                     </div>
                 </div>
             </div>

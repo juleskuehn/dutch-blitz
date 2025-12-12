@@ -21,7 +21,6 @@ import { checkWord, getRandomWord } from '@/lib/words';
 import { Card, InputMode, PileType } from '@/types/game';
 import { GameActionMessage, Room, SharedGameState } from '@/types/multiplayer';
 import { useCallback, useEffect, useState } from 'react';
-import { ControlsHelp } from './ControlsHelp';
 import { DutchPilesArea } from './DutchPilesArea';
 import { PlayerArea } from './PlayerArea';
 import { RoundEndScreen } from './RoundEndScreen';
@@ -58,7 +57,6 @@ export function MultiplayerGameBoard({
     const [currentWord, setCurrentWord] = useState<string | null>(() => getRandomWord());
     const [inputMode, setInputMode] = useState<InputMode>('idle');
     const [selectedSource, setSelectedSource] = useState<{ pile: PileType; index: number } | null>(null);
-    const [showControls, setShowControls] = useState(true);
     const noTypingMode = room.gameSettings?.noTypingMode ?? false;
     const [isPaused, setIsPaused] = useState(false);
 
@@ -181,24 +179,24 @@ export function MultiplayerGameBoard({
 
     // Handle keyboard input
     const handleKeyPress = useCallback((key: string) => {
-        // Escape - toggle pause or cancel selection
-        if (key === 'Escape') {
-            if (currentInput || selectedSource || inputMode === 'typing') {
+        // Escape - always cancel selection first, then toggle pause only if nothing selected
+        if (key === 'escape') {
+            if (currentInput || selectedSource || inputMode === 'typing' || inputMode === 'selectingTarget') {
                 setCurrentInput('');
                 setInputMode('idle');
                 setSelectedSource(null);
-            } else {
-                // Toggle pause and notify server
-                setIsPaused(prev => {
-                    const newPaused = !prev;
-                    if (newPaused) {
-                        onPauseGame?.();
-                    } else {
-                        onResumeGame?.();
-                    }
-                    return newPaused;
-                });
+                return;
             }
+            // Only toggle pause if nothing was selected
+            setIsPaused(prev => {
+                const newPaused = !prev;
+                if (newPaused) {
+                    onPauseGame?.();
+                } else {
+                    onResumeGame?.();
+                }
+                return newPaused;
+            });
             return;
         }
 
@@ -207,37 +205,91 @@ export function MultiplayerGameBoard({
 
         if (!humanPlayer || localState.phase !== 'playing') return;
 
-        // Number keys for pile selection
-        if (key >= '0' && key <= '4') {
-            const num = parseInt(key);
-            let pile: PileType;
-            let index = 0;
+        // Space or H always flips hand to wood (deselect first if needed)
+        if (noTypingMode && (key === ' ' || key === 'h')) {
+            // Deselect any selected card first
+            if (selectedSource) {
+                setSelectedSource(null);
+                setInputMode('idle');
+            }
+            // Send flip action to server
+            onGameAction({ type: 'flipToWood', playerId, timestamp: Date.now() });
+            soundManager.play('flip');
+            return;
+        }
 
-            if (num === 0) {
-                pile = 'wood';
-                if (humanPlayer.woodPile.length === 0) {
-                    soundManager.play('invalidMove');
-                    return;
-                }
-            } else if (num === 1) {
-                pile = 'blitz';
-                if (humanPlayer.blitzPile.length === 0) {
-                    soundManager.play('invalidMove');
-                    return;
-                }
-            } else {
-                pile = 'post';
-                index = num - 2;
-                if (humanPlayer.postPiles[index].length === 0) {
-                    soundManager.play('invalidMove');
-                    return;
+        // QWERTY-based source pile selection:
+        // Post piles: A, S, D (indices 0, 1, 2)
+        // Blitz: F
+        // Wood: J
+        const sourceKeyMap: Record<string, { pile: PileType; index: number }> = {
+            'a': { pile: 'post', index: 0 },
+            's': { pile: 'post', index: 1 },
+            'd': { pile: 'post', index: 2 },
+            'f': { pile: 'blitz', index: 0 },
+            'j': { pile: 'wood', index: 0 },
+        };
+
+        // Enter key - auto-place a selected 1 card to a random open Dutch slot
+        if (key === 'Enter' && selectedSource) {
+            // Get the selected card
+            let selectedCard: Card | null = null;
+            if (selectedSource.pile === 'blitz') selectedCard = getBlitzTopCard(humanPlayer);
+            else if (selectedSource.pile === 'post') selectedCard = getPostTopCard(humanPlayer, selectedSource.index);
+            else if (selectedSource.pile === 'wood') selectedCard = getWoodTopCard(humanPlayer);
+
+            // Only works with 1 cards
+            if (!selectedCard || selectedCard.number !== 1) {
+                soundManager.play('invalidMove');
+                return;
+            }
+
+            // Find all empty positions (positions 0-15 that don't have a pile)
+            const usedPositions = new Set<number>();
+            localState.dutchPiles.forEach(pile => {
+                const pos = pile.letter.charCodeAt(0) - 'a'.charCodeAt(0);
+                usedPositions.add(pos);
+            });
+
+            const emptyPositions: number[] = [];
+            for (let i = 0; i < 16; i++) {
+                if (!usedPositions.has(i)) {
+                    emptyPositions.push(i);
                 }
             }
 
-            // If already have source selected and pressing 2-4, try to play to that post pile
-            if (selectedSource && num >= 2 && num <= 4) {
-                // Can move from blitz/wood to post, or post to different post
-                const targetPostIndex = num - 2;
+            if (emptyPositions.length === 0) {
+                soundManager.play('invalidMove');
+                return;
+            }
+
+            // Pick a random empty position
+            const randomPosition = emptyPositions[Math.floor(Math.random() * emptyPositions.length)];
+            playToTarget('dutch', -(randomPosition + 1));
+            return;
+        }
+
+        // Check if it's a source selection key
+        if (sourceKeyMap[key]) {
+            const { pile, index } = sourceKeyMap[key];
+
+            // Validate the pile has cards
+            if (pile === 'wood' && humanPlayer.woodPile.length === 0) {
+                soundManager.play('invalidMove');
+                return;
+            }
+            if (pile === 'blitz' && humanPlayer.blitzPile.length === 0) {
+                soundManager.play('invalidMove');
+                return;
+            }
+            if (pile === 'post' && humanPlayer.postPiles[index].length === 0) {
+                soundManager.play('invalidMove');
+                return;
+            }
+
+            // If already have source selected and pressing A/S/D, try to play to that post pile
+            if (selectedSource && pile === 'post') {
+                const targetPostIndex = index;
                 if (selectedSource.pile === 'blitz' || selectedSource.pile === 'wood' ||
                     (selectedSource.pile === 'post' && selectedSource.index !== targetPostIndex)) {
                     playToTarget('post', targetPostIndex);
@@ -252,39 +304,39 @@ export function MultiplayerGameBoard({
             return;
         }
 
-        // Target selection mode
+        // Target selection mode - QWERTY layout for Dutch piles
+        // Top row: 1,2,3,4,7,8,9,0 -> positions 0-7 (letters a-h)
+        // Bottom row: Q,W,E,R,U,I,O,P -> positions 8-15 (letters i-p)
         if (inputMode === 'selectingTarget' && selectedSource) {
-            if (key >= 'a' && key <= 'p') {
+            const dutchKeyMap: Record<string, number> = {
+                // Top row: 1,2,3,4,7,8,9,0 -> positions 0-7
+                '1': 0, '2': 1, '3': 2, '4': 3,
+                '7': 4, '8': 5, '9': 6, '0': 7,
+                // Bottom row: Q,W,E,R,U,I,O,P -> positions 8-15
+                'q': 8, 'w': 9, 'e': 10, 'r': 11,
+                'u': 12, 'i': 13, 'o': 14, 'p': 15,
+            };
+
+            if (dutchKeyMap[key] !== undefined) {
+                const position = dutchKeyMap[key];
+                const positionLetter = String.fromCharCode('a'.charCodeAt(0) + position);
+
                 // Check if there's an existing pile at this position
-                const existingPile = localState.dutchPiles.find(p => p.letter === key);
+                const existingPile = localState.dutchPiles.find(p => p.letter === positionLetter);
                 if (existingPile) {
                     // Play to existing pile
                     const pileIndex = localState.dutchPiles.findIndex(p => p.id === existingPile.id);
                     playToTarget('dutch', pileIndex);
                 } else {
                     // Start new pile at this position using -(position + 1) encoding
-                    const position = key.charCodeAt(0) - 'a'.charCodeAt(0);
                     playToTarget('dutch', -(position + 1));
                 }
-                return;
-            }
-            // Letters q-z are not valid positions
-            if (key >= 'q' && key <= 'z') {
-                soundManager.play('invalidMove');
                 return;
             }
         }
 
         // Typing mode for flip
         if ((inputMode === 'idle' || inputMode === 'typing') && !selectedSource) {
-            // No-typing mode: spacebar flips
-            if (noTypingMode && key === ' ') {
-                // Send flip action to server - server will update state
-                onGameAction({ type: 'flipToWood', playerId, timestamp: Date.now() });
-                soundManager.play('flip');
-                return;
-            }
-
             // Backspace
             if (key === 'Backspace') {
                 if (currentInput.length > 0) {
@@ -317,16 +369,17 @@ export function MultiplayerGameBoard({
     // Keyboard event listener
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
+            const key = e.key.toLowerCase();
             if (
                 e.key === 'Escape' ||
                 e.key === 'Enter' ||
                 e.key === 'Backspace' ||
                 e.key === ' ' ||
-                (e.key >= 'a' && e.key <= 'z') ||
-                (e.key >= '0' && e.key <= '4')
+                (key >= 'a' && key <= 'z') ||
+                (e.key >= '0' && e.key <= '9')
             ) {
                 e.preventDefault();
-                handleKeyPress(e.key);
+                handleKeyPress(key);
             }
         };
 
@@ -426,7 +479,7 @@ export function MultiplayerGameBoard({
                         {selectedSource.pile === 'post' ? `${selectedSource.index + 1}` : ''}
                     </span>
                     <span className="text-gray-500 text-xs">
-                        <span className="text-yellow-400">a-z</span> Dutch · <span className="text-yellow-400">2-4</span> post · <span className="text-yellow-400">ESC</span> cancel
+                        <span className="text-yellow-400">1234/7890</span> or <span className="text-yellow-400">QWER/UIOP</span> Dutch · <span className="text-yellow-400">ASD</span> post · <span className="text-yellow-400">ENTER</span> auto · <span className="text-yellow-400">ESC</span> cancel
                     </span>
                 </div>
             )}
@@ -500,112 +553,94 @@ export function MultiplayerGameBoard({
                 />
             )}
 
-            {/* Game layout */}
-            <div className="max-w-7xl mx-auto h-[calc(100vh-2rem)] flex flex-col">
-                {/* Header */}
-                <div className="flex justify-between items-center mb-4">
-                    <div>
-                        <h1 className="text-2xl font-bold text-white">
-                            Dutch Blitz <span className="text-yellow-400">Typing</span>
-                        </h1>
-                        <p className="text-sm text-gray-400">
-                            Room: <span className="font-mono text-yellow-400">{room.id}</span>
-                        </p>
-                    </div>
-                    <div className="flex items-center gap-4">
-                        <div className="text-gray-400">
-                            Round {localState.currentRound} | Your Score: {localState.scores[playerId] || 0}
-                        </div>
+            {/* Game layout - CSS Grid for better space distribution */}
+            <div className="max-w-7xl mx-auto h-[calc(100vh-2rem)] relative grid grid-cols-[auto_1fr_auto] grid-rows-[1fr_auto] gap-2">
+                {/* Minimal header - overlaid, doesn't take grid space */}
+                <div className="absolute top-0 left-0 right-0 flex justify-between items-center px-1 z-10 pointer-events-none">
+                    <span className="text-sm font-bold text-white/40">
+                        Dutch Blitz
+                    </span>
+                    <div className="flex items-center gap-3 pointer-events-auto">
+                        <span className="text-xs text-gray-400">
+                            Score: <span className="text-yellow-400 font-semibold">{localState.scores[playerId] || 0}</span>
+                        </span>
                         <button
                             onClick={onLeaveRoom}
-                            className="px-3 py-1 bg-red-600/50 hover:bg-red-600 text-white text-sm rounded transition-colors"
+                            className="px-2 py-1 bg-red-600/30 hover:bg-red-600 text-white text-xs rounded transition-colors"
                         >
                             Leave
                         </button>
                     </div>
                 </div>
 
-                {/* Top opponent */}
-                {otherPlayers.length >= 1 && (
-                    <div className="flex justify-center mb-4">
+                {/* Left opponent - spans main row */}
+                <div className="row-start-1 flex items-center justify-center">
+                    {otherPlayers.length >= 2 ? (
+                        <PlayerArea
+                            key={otherPlayers[1].id}
+                            player={otherPlayers[1]}
+                            position="left"
+                        />
+                    ) : (
+                        <div className="w-24" />
+                    )}
+                </div>
+
+                {/* Center column: Top opponent + Dutch piles */}
+                <div className="row-start-1 flex flex-col items-center justify-center gap-2 overflow-auto">
+                    {/* Top opponent */}
+                    {otherPlayers.length >= 1 && (
                         <PlayerArea
                             key={otherPlayers[0].id}
                             player={otherPlayers[0]}
                             position="top"
                         />
-                    </div>
-                )}
-
-                {/* Middle row: Left opponent, Dutch piles, Right opponent */}
-                <div className="flex-1 flex items-center justify-between gap-4 overflow-auto">
-                    {/* Left opponent */}
-                    {otherPlayers.length >= 2 ? (
-                        <div className="flex-shrink-0">
-                            <PlayerArea
-                                key={otherPlayers[1].id}
-                                player={otherPlayers[1]}
-                                position="left"
-                            />
-                        </div>
-                    ) : (
-                        <div className="w-32" /> // Spacer when no left opponent
                     )}
 
-                    {/* Center: Dutch piles */}
-                    <div className="flex-1 flex items-center justify-center">
-                        <DutchPilesArea
-                            dutchPiles={localState.dutchPiles}
-                            onDropOnDutch={(targetIndex, sourcePile, sourceIndex) => {
-                                handleDragDrop(sourcePile, sourceIndex, 'dutch', targetIndex);
-                            }}
-                        />
-                    </div>
+                    {/* Dutch piles */}
+                    <DutchPilesArea
+                        dutchPiles={localState.dutchPiles}
+                        onDropOnDutch={(targetIndex, sourcePile, sourceIndex) => {
+                            handleDragDrop(sourcePile, sourceIndex, 'dutch', targetIndex);
+                        }}
+                    />
+                </div>
 
-                    {/* Right opponent */}
+                {/* Right opponent - spans main row */}
+                <div className="row-start-1 flex items-center justify-center">
                     {otherPlayers.length >= 3 ? (
-                        <div className="flex-shrink-0">
-                            <PlayerArea
-                                key={otherPlayers[2].id}
-                                player={otherPlayers[2]}
-                                position="right"
-                            />
-                        </div>
+                        <PlayerArea
+                            key={otherPlayers[2].id}
+                            player={otherPlayers[2]}
+                            position="right"
+                        />
                     ) : (
-                        <div className="w-32" /> // Spacer when no right opponent
+                        <div className="w-24" />
                     )}
                 </div>
 
-                {/* Human player area */}
-                <div className="mt-4 space-y-2">
-                    <div className="flex justify-center items-end">
-                        <PlayerArea
-                            player={humanPlayer}
-                            position="bottom"
-                            isCurrentPlayer
-                            selectedSource={selectedSource}
-                            hintedPiles={hintedPiles}
-                            onDropOnPost={(targetIndex, sourcePile, sourceIndex) => {
-                                handleDragDrop(sourcePile, sourceIndex, 'post', targetIndex);
-                            }}
-                            onFlipToWood={() => handleKeyPress(' ')}
-                            typingArea={
-                                <TypingArea
-                                    currentWord={currentWord}
-                                    currentInput={currentInput}
-                                    isActive={inputMode === 'typing'}
-                                    noTypingMode={noTypingMode}
-                                    onSpacebarClick={() => handleKeyPress(' ')}
-                                />
-                            }
-                        />
-                    </div>
-
-                    <div className="flex justify-center">
-                        <ControlsHelp
-                            showControls={showControls}
-                            onToggleControls={() => setShowControls(!showControls)}
-                        />
-                    </div>
+                {/* Human player area - spans full width at bottom */}
+                <div className="col-span-3 flex justify-center items-end">
+                    <PlayerArea
+                        player={humanPlayer}
+                        position="bottom"
+                        isCurrentPlayer
+                        selectedSource={selectedSource}
+                        hintedPiles={hintedPiles}
+                        onDropOnPost={(targetIndex, sourcePile, sourceIndex) => {
+                            handleDragDrop(sourcePile, sourceIndex, 'post', targetIndex);
+                        }}
+                        onFlipToWood={() => handleKeyPress(' ')}
+                        typingArea={
+                            <TypingArea
+                                currentWord={currentWord}
+                                currentInput={currentInput}
+                                isActive={inputMode === 'typing'}
+                                noTypingMode={noTypingMode}
+                                onSpacebarClick={() => handleKeyPress(' ')}
+                            />
+                        }
+                    />
                 </div>
             </div>
         </div>

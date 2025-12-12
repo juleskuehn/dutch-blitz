@@ -60,8 +60,9 @@ export function Lobby({
     const [roomName, setRoomName] = useState('');
     const [view, setView] = useState<'main' | 'create' | 'join' | 'room' | 'quickplay'>('main');
     const [error, setError] = useState<string | null>(null);
-    const [noTypingMode, setNoTypingMode] = useState(false);
-    const [aiDifficulty, setAiDifficulty] = useState<'easy' | 'normal' | 'hard'>('normal');
+    const [noTypingMode, setNoTypingMode] = useState(true);
+    const [aiDifficulty, setAiDifficulty] = useState<'easy' | 'normal' | 'hard'>('easy');
+    const [copyToast, setCopyToast] = useState(false);
     const initializedRef = useRef(false);
 
     // Load saved player name - use ref to only run once
@@ -498,10 +499,12 @@ export function Lobby({
                                     navigator.clipboard.writeText(
                                         `${window.location.origin}/room/${currentRoom.id}`
                                     );
+                                    setCopyToast(true);
+                                    setTimeout(() => setCopyToast(false), 2000);
                                 }}
-                                className="px-3 py-1 bg-gray-600 hover:bg-gray-500 text-white text-sm rounded"
+                                className="px-3 py-1 bg-gray-600 hover:bg-gray-500 text-white text-sm rounded transition-colors"
                             >
-                                Copy
+                                {copyToast ? '✓ Copied!' : 'Copy'}
                             </button>
                         </div>
                     </div>

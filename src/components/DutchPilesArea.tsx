@@ -52,10 +52,13 @@ function usePoofAnimation(dutchPiles: DutchPileType[]) {
     return poofingPiles;
 }
 
-// Generate stable position labels (a-p for 16 positions)
-const POSITION_LABELS = Array.from({ length: MAX_DUTCH_PILES }, (_, i) =>
-    String.fromCharCode('a'.charCodeAt(0) + i)
-);
+// Generate stable position labels with QWERTY keyboard mapping
+// Top row (positions 0-7): 1,2,3,4,7,8,9,0
+// Bottom row (positions 8-15): Q,W,E,R,U,I,O,P
+const POSITION_LABELS = [
+    '1', '2', '3', '4', '7', '8', '9', '0',  // Top row
+    'Q', 'W', 'E', 'R', 'U', 'I', 'O', 'P',  // Bottom row
+];
 
 export function DutchPilesArea({
     dutchPiles,
@@ -129,7 +132,7 @@ export function DutchPilesArea({
             >
                 {Array.from({ length: MAX_DUTCH_PILES }).map((_, positionIndex) => {
                     const pile = pilesByPosition.get(positionIndex);
-                    const letter = POSITION_LABELS[positionIndex];
+                    const keyLabel = POSITION_LABELS[positionIndex];
                     const isSelected = pile ? selectedTarget === dutchPiles.findIndex(p => p.id === pile.id) : false;
                     const isComplete = pile?.isComplete ?? false;
                     const isPoofing = pile ? poofingPiles.has(pile.id) : false;
@@ -152,12 +155,12 @@ export function DutchPilesArea({
                                 onDragEnter={() => handlePileDragEnter(positionIndex)}
                                 onDragLeave={handlePileDragLeave}
                             >
-                                {/* Letter label */}
+                                {/* Key label */}
                                 <span
                                     className={`text-xs font-bold mb-0.5 ${isSelected ? 'text-yellow-400' : 'text-gray-400'
                                         }`}
                                 >
-                                    [{letter.toUpperCase()}]
+                                    [{keyLabel}]
                                 </span>
 
                                 {/* Card stack visualization */}
@@ -170,7 +173,7 @@ export function DutchPilesArea({
                                             }}
                                         />
                                     )}
-                                    <PileDepth count={pile.cards.length} seed={letter.charCodeAt(0)}>
+                                    <PileDepth count={pile.cards.length} seed={positionIndex}>
                                         <Card
                                             card={topCard}
                                             selected={isSelected}
@@ -195,9 +198,9 @@ export function DutchPilesArea({
                                 onDragEnter={() => handlePileDragEnter(positionIndex)}
                                 onDragLeave={handlePileDragLeave}
                             >
-                                {/* Letter label */}
+                                {/* Key label */}
                                 <span className="text-xs font-bold mb-0.5 text-gray-500">
-                                    [{letter.toUpperCase()}]
+                                    [{keyLabel}]
                                 </span>
 
                                 {/* Empty slot placeholder - same size as PileDepth */}
@@ -218,7 +221,7 @@ export function DutchPilesArea({
 
             {/* Instructions */}
             <div className="text-xs text-gray-500 mt-1">
-                Drag card to a pile or press its letter key · Drag a 1 to any empty slot
+                Select source (F=Blitz, J=Wood, ASD=Posts) then target · ENTER auto-places 1s
             </div>
         </div>
     );
