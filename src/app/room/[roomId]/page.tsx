@@ -15,6 +15,7 @@ export default function RoomPage() {
     const [gameState, setGameState] = useState<SharedGameState | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [mounted, setMounted] = useState(false);
+    const [isPaused, setIsPaused] = useState(false);
     const hasJoinedRef = useRef(false);
 
     // Player name - empty on server, load from localStorage on client
@@ -49,6 +50,8 @@ export default function RoomPage() {
             setError(msg);
             // If room not found, we'll show an error screen
         },
+        onGamePaused: () => setIsPaused(true),
+        onGameResumed: () => setIsPaused(false),
     });
 
     // Auto-join room from URL (only once)
@@ -119,6 +122,8 @@ export default function RoomPage() {
                 onShuffleHands={socket.shuffleHands}
                 onPauseGame={socket.pauseGame}
                 onResumeGame={socket.resumeGame}
+                isPaused={isPaused}
+                onSetPaused={setIsPaused}
             />
         );
     }

@@ -32,9 +32,9 @@ export const MAX_INITIAL_DEAL_SUM = 30;
 // AI Configuration
 // These settings control how long a bot waits between their own actions
 export const AI_DIFFICULTY_SETTINGS = {
-    easy: { averageDelay: 4000, delayStdDev: 1500 },
-    normal: { averageDelay: 2000, delayStdDev: 1000 },
-    hard: { averageDelay: 1000, delayStdDev: 500 },
+    easy: { averageDelay: 6000, delayStdDev: 1500 },
+    normal: { averageDelay: 4000, delayStdDev: 1000 },
+    hard: { averageDelay: 3000, delayStdDev: 500 },
 } as const;
 
 export const AI_MIN_DELAY_MS = 200;
@@ -45,9 +45,9 @@ export const AI_PRIORITY_CARD_DELAY_MULTIPLIER = 0.5;
 // These simulate the time humans need to notice changes and scan for moves
 // When the game state changes (someone else plays), bots need "reaction time" to notice
 export const AI_REACTION_TIME_SETTINGS = {
-    easy: { baseReactionTime: 4000, reactionStdDev: 1500 },
-    normal: { baseReactionTime: 2000, reactionStdDev: 1000 },
-    hard: { baseReactionTime: 1000, reactionStdDev: 500 },
+    easy: { baseReactionTime: 6000, reactionStdDev: 1500 },
+    normal: { baseReactionTime: 4000, reactionStdDev: 1000 },
+    hard: { baseReactionTime: 3000, reactionStdDev: 500 },
 } as const;
 
 // Chance (0-1) that a bot "misses" a newly available move due to scanning elsewhere

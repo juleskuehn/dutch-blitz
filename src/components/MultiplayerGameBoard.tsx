@@ -20,7 +20,7 @@ import { soundManager } from '@/lib/sounds';
 import { checkWord, getRandomWord } from '@/lib/words';
 import { Card, InputMode, PileType } from '@/types/game';
 import { GameActionMessage, Room, SharedGameState } from '@/types/multiplayer';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { DutchPilesArea } from './DutchPilesArea';
 import { PlayerArea } from './PlayerArea';
 import { RoundEndScreen } from './RoundEndScreen';
@@ -36,6 +36,8 @@ interface MultiplayerGameBoardProps {
     onShuffleHands?: () => void;
     onPauseGame?: () => void;
     onResumeGame?: () => void;
+    isPaused?: boolean;
+    onSetPaused?: (paused: boolean) => void;
 }
 
 export function MultiplayerGameBoard({
@@ -48,9 +50,61 @@ export function MultiplayerGameBoard({
     onShuffleHands,
     onPauseGame,
     onResumeGame,
+    isPaused = false,
+    onSetPaused,
 }: MultiplayerGameBoardProps) {
     // Local game state (optimistic updates)
     const [localState, setLocalState] = useState(initialGameState);
+
+    // Fullscreen state
+    const [isFullscreen, setIsFullscreen] = useState(false);
+    const rootRef = useRef<HTMLDivElement>(null);
+    // Fullscreen API helpers
+
+    const enterFullscreen = () => {
+        const el = rootRef.current;
+        if (!el) return;
+        if (el.requestFullscreen) el.requestFullscreen();
+        else if ((el as unknown as { webkitRequestFullscreen?: () => void }).webkitRequestFullscreen) {
+            (el as unknown as { webkitRequestFullscreen: () => void }).webkitRequestFullscreen();
+        } else if ((el as unknown as { msRequestFullscreen?: () => void }).msRequestFullscreen) {
+            (el as unknown as { msRequestFullscreen: () => void }).msRequestFullscreen();
+        }
+    };
+
+    const exitFullscreen = () => {
+        if (document.exitFullscreen) document.exitFullscreen();
+        else if ((document as Document & { webkitExitFullscreen?: () => void }).webkitExitFullscreen) {
+            (document as Document & { webkitExitFullscreen: () => void }).webkitExitFullscreen();
+        } else if ((document as Document & { msExitFullscreen?: () => void }).msExitFullscreen) {
+            (document as Document & { msExitFullscreen: () => void }).msExitFullscreen();
+        }
+    };
+
+    const toggleFullscreen = useCallback(() => {
+        if (!isFullscreen) enterFullscreen();
+        else exitFullscreen();
+    }, [isFullscreen]);
+
+    // Listen for fullscreen change events
+    useEffect(() => {
+        const handleChange = () => {
+            const isFs = !!(
+                document.fullscreenElement ||
+                (document as Document & { webkitFullscreenElement?: Element }).webkitFullscreenElement ||
+                (document as Document & { msFullscreenElement?: Element }).msFullscreenElement
+            );
+            setIsFullscreen(isFs);
+        };
+        document.addEventListener('fullscreenchange', handleChange);
+        document.addEventListener('webkitfullscreenchange', handleChange);
+        document.addEventListener('msfullscreenchange', handleChange);
+        return () => {
+            document.removeEventListener('fullscreenchange', handleChange);
+            document.removeEventListener('webkitfullscreenchange', handleChange);
+            document.removeEventListener('msfullscreenchange', handleChange);
+        };
+    }, []);
 
     // Input state (local only)
     const [currentInput, setCurrentInput] = useState('');
@@ -58,7 +112,6 @@ export function MultiplayerGameBoard({
     const [inputMode, setInputMode] = useState<InputMode>('idle');
     const [selectedSource, setSelectedSource] = useState<{ pile: PileType; index: number } | null>(null);
     const noTypingMode = room.gameSettings?.noTypingMode ?? false;
-    const [isPaused, setIsPaused] = useState(false);
 
     // Sync with incoming game state
     useEffect(() => {
@@ -188,15 +241,13 @@ export function MultiplayerGameBoard({
                 return;
             }
             // Only toggle pause if nothing was selected
-            setIsPaused(prev => {
-                const newPaused = !prev;
-                if (newPaused) {
-                    onPauseGame?.();
-                } else {
-                    onResumeGame?.();
-                }
-                return newPaused;
-            });
+            const newPaused = !isPaused;
+            onSetPaused?.(newPaused);
+            if (newPaused) {
+                onPauseGame?.();
+            } else {
+                onResumeGame?.();
+            }
             return;
         }
 
@@ -231,7 +282,7 @@ export function MultiplayerGameBoard({
         };
 
         // Enter key - auto-place a selected 1 card to a random open Dutch slot
-        if (key === 'Enter' && selectedSource) {
+        if (key === 'enter' && selectedSource) {
             // Get the selected card
             let selectedCard: Card | null = null;
             if (selectedSource.pile === 'blitz') selectedCard = getBlitzTopCard(humanPlayer);
@@ -364,12 +415,22 @@ export function MultiplayerGameBoard({
                 }
             }
         }
-    }, [humanPlayer, localState, currentInput, currentWord, inputMode, selectedSource, noTypingMode, playerId, onGameAction, playToTarget, isPaused, onPauseGame, onResumeGame]);
+    }, [humanPlayer, localState, currentInput, currentWord, inputMode, selectedSource, noTypingMode, playerId, onGameAction, playToTarget, isPaused, onPauseGame, onResumeGame, onSetPaused]);
 
     // Keyboard event listener
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
             const key = e.key.toLowerCase();
+            // Fullscreen shortcuts
+            const isMac = navigator.platform.toLowerCase().includes('mac');
+            if (
+                e.key === 'F11' ||
+                (isMac ? (e.metaKey && key === 'f') : (e.ctrlKey && key === 'f'))
+            ) {
+                e.preventDefault();
+                toggleFullscreen();
+                return;
+            }
             if (
                 e.key === 'Escape' ||
                 e.key === 'Enter' ||
@@ -385,7 +446,7 @@ export function MultiplayerGameBoard({
 
         window.addEventListener('keydown', onKeyDown);
         return () => window.removeEventListener('keydown', onKeyDown);
-    }, [handleKeyPress]);
+    }, [handleKeyPress, toggleFullscreen]);
 
     // Handle drag and drop - directly execute the move
     const handleDragDrop = useCallback((sourcePile: PileType, sourceIndex: number, targetType: 'dutch' | 'post', targetIndex: number) => {
@@ -465,7 +526,7 @@ export function MultiplayerGameBoard({
     const isHost = room.players.find(p => p.id === playerId)?.isHost ?? false;
 
     return (
-        <div className="min-h-screen bg-gradient-to-b from-gray-900 to-gray-800 p-4 select-none">
+        <div ref={rootRef} className="min-h-screen bg-gradient-to-b from-gray-900 to-gray-800 p-4 select-none">
             {/* Collision flash */}
             {collisionFlash && (
                 <div className="fixed inset-0 bg-red-500/30 pointer-events-none z-50 animate-pulse" />
@@ -524,7 +585,10 @@ export function MultiplayerGameBoard({
                         <p className="text-gray-400 mb-6">Press ESC to resume</p>
                         <div className="space-y-3">
                             <button
-                                onClick={() => setIsPaused(false)}
+                                onClick={() => {
+                                    onSetPaused?.(false);
+                                    onResumeGame?.();
+                                }}
                                 className="w-full py-3 bg-yellow-500 hover:bg-yellow-400 text-black font-bold rounded-lg transition-colors"
                             >
                                 Resume Game
@@ -556,10 +620,18 @@ export function MultiplayerGameBoard({
             {/* Game layout - CSS Grid for better space distribution */}
             <div className="max-w-7xl mx-auto h-[calc(100vh-2rem)] relative grid grid-cols-[auto_1fr_auto] grid-rows-[1fr_auto] gap-2">
                 {/* Minimal header - overlaid, doesn't take grid space */}
-                <div className="absolute top-0 left-0 right-0 flex justify-between items-center px-1 z-10 pointer-events-none">
-                    <span className="text-sm font-bold text-white/40">
-                        Dutch Blitz
-                    </span>
+                <div className="absolute bottom-0 left-0 right-0 flex justify-between items-center px-1 z-10 pointer-events-none">
+                    <div className="flex items-center gap-2 pointer-events-auto">
+                        <span className="text-sm font-bold text-white/40">Dutch Blitz</span>
+                        <button
+                            onClick={toggleFullscreen}
+                            title={isFullscreen ? 'Exit Full Screen (F11 or Ctrl+F/⌘F)' : 'Full Screen (F11 or Ctrl+F/⌘F)'}
+                            className="ml-2 px-2 py-1 bg-gray-700 hover:bg-gray-600 text-white text-xs rounded transition-colors border border-gray-600 focus:outline-none focus:ring-2 focus:ring-yellow-400"
+                            style={{ minWidth: 32 }}
+                        >
+                            {isFullscreen ? '⛶' : '⛶'}
+                        </button>
+                    </div>
                     <div className="flex items-center gap-3 pointer-events-auto">
                         <span className="text-xs text-gray-400">
                             Score: <span className="text-yellow-400 font-semibold">{localState.scores[playerId] || 0}</span>
@@ -587,7 +659,7 @@ export function MultiplayerGameBoard({
                 </div>
 
                 {/* Center column: Top opponent + Dutch piles */}
-                <div className="row-start-1 flex flex-col items-center justify-center gap-2 overflow-auto">
+                <div className="row-start-1 flex flex-col items-center justify-start gap-2 overflow-auto">
                     {/* Top opponent */}
                     {otherPlayers.length >= 1 && (
                         <PlayerArea
