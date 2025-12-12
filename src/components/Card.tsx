@@ -11,12 +11,91 @@ interface CardProps {
     small?: boolean;
     stacked?: boolean;
     stackOffset?: number;
-    onClick?: () => void;
+    onClick?: (e: React.MouseEvent) => void;
     label?: string;
     draggable?: boolean;
     dragData?: { pile: PileType; index: number };
     onDragStart?: (e: DragEvent, data: { pile: PileType; index: number }) => void;
 }
+
+// Touch drag helper
+const useTouchDrag = (
+    draggable: boolean,
+    dragData: { pile: PileType; index: number } | undefined
+) => {
+    const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+        if (!draggable || !dragData) return;
+
+        // Create ghost element
+        const touch = e.touches[0];
+        const target = e.currentTarget;
+        const rect = target.getBoundingClientRect();
+        const ghost = target.cloneNode(true) as HTMLElement;
+
+        // Style ghost
+        ghost.style.position = 'fixed';
+        ghost.style.left = `${rect.left}px`;
+        ghost.style.top = `${rect.top}px`;
+        ghost.style.width = `${rect.width}px`;
+        ghost.style.height = `${rect.height}px`;
+        ghost.style.opacity = '0.8';
+        ghost.style.pointerEvents = 'none';
+        ghost.style.zIndex = '10000';
+        ghost.style.transform = 'scale(1.1)';
+        ghost.id = 'drag-ghost';
+
+        // In fullscreen mode, append to fullscreen element so ghost is visible
+        const fullscreenElement = document.fullscreenElement ||
+            (document as Document & { webkitFullscreenElement?: Element }).webkitFullscreenElement ||
+            (document as Document & { msFullscreenElement?: Element }).msFullscreenElement;
+        const container = fullscreenElement || document.body;
+        container.appendChild(ghost);
+
+        // Store offset
+        const offsetX = touch.clientX - rect.left;
+        const offsetY = touch.clientY - rect.top;
+
+        const handleTouchMove = (e: TouchEvent) => {
+            e.preventDefault(); // Prevent scrolling
+            const touch = e.touches[0];
+            ghost.style.left = `${touch.clientX - offsetX}px`;
+            ghost.style.top = `${touch.clientY - offsetY}px`;
+        };
+
+        const handleTouchEnd = (e: TouchEvent) => {
+            const touch = e.changedTouches[0];
+            ghost.remove();
+
+            // Find drop target
+            const elements = document.elementsFromPoint(touch.clientX, touch.clientY);
+            const dropTarget = elements.find(el => el.hasAttribute('data-pile-type'));
+
+            if (dropTarget) {
+                const type = dropTarget.getAttribute('data-pile-type');
+                const indexStr = dropTarget.getAttribute('data-pile-index');
+                const index = indexStr ? parseInt(indexStr, 10) : 0;
+
+                // Dispatch custom event for game board to handle
+                const event = new CustomEvent('game-card-drop', {
+                    detail: {
+                        source: dragData,
+                        target: { type, index }
+                    }
+                });
+                window.dispatchEvent(event);
+            }
+
+            // Cleanup
+            document.removeEventListener('touchmove', handleTouchMove);
+            document.removeEventListener('touchend', handleTouchEnd);
+        };
+
+        document.addEventListener('touchmove', handleTouchMove, { passive: false });
+        document.addEventListener('touchend', handleTouchEnd);
+    };
+
+    return { onTouchStart: handleTouchStart };
+};
 
 const colorClasses: Record<CardColor, string> = {
     red: 'bg-red-500 border-red-700',
@@ -47,7 +126,9 @@ export function Card({
     onDragStart,
 }: CardProps) {
     const baseSize = small ? 'w-12 h-16' : 'w-16 h-24';
-    const fontSize = small ? 'text-lg' : 'text-2xl';
+    const fontSize = small ? 'text-sm' : 'text-2xl';
+
+    const { onTouchStart } = useTouchDrag(draggable, dragData);
 
     const handleDragStart = (e: DragEvent<HTMLDivElement>) => {
         if (draggable && dragData) {
@@ -76,7 +157,11 @@ export function Card({
                 className={`${baseSize} rounded-lg border-2 border-dashed border-gray-500 bg-gray-800/50 shadow-inner flex items-center justify-center`}
                 onClick={onClick}
             >
-                {label && <span className="text-gray-500 text-xs">{label}</span>}
+                {label && (
+                    <span className="text-gray-500 text-xs text-center leading-tight px-1 w-full">
+                        {label}
+                    </span>
+                )}
             </div>
         );
     }
@@ -94,20 +179,21 @@ export function Card({
     const hintedStyle = hinted && !selected
         ? { animation: 'pulse 2.5s cubic-bezier(0.4, 0, 0.6, 1) infinite' }
         : {};
-    const centerSize = small ? 'text-xl' : 'text-3xl';
+    const centerSize = small ? 'text-lg' : 'text-3xl';
 
     return (
         <div
-            className={`${baseSize} rounded-lg border-2 ${colorClass} ${textColor} shadow-md flex flex-col items-center justify-between p-1 cursor-pointer hover:scale-105 transition-transform ${selectedClass} ${hintedClass} ${draggable ? 'cursor-grab active:cursor-grabbing' : ''}`}
+            className={`${baseSize} rounded-lg border-2 ${colorClass} ${textColor} shadow-md flex flex-col items-center justify-between p-1 cursor-pointer hover:scale-105 transition-transform ${selectedClass} ${hintedClass} ${draggable ? 'cursor-grab active:cursor-grabbing touch-none' : ''}`}
             style={{ ...(stacked ? { marginLeft: `-${stackOffset}px` } : {}), ...hintedStyle }}
             onClick={onClick}
             draggable={draggable}
             onDragStart={handleDragStart}
+            onTouchStart={onTouchStart}
         >
             {/* Top row: number left, symbol right */}
             <div className="w-full flex justify-between items-start">
                 <span className={`${fontSize} font-bold leading-none`}>{card.number}</span>
-                <span className={`${small ? 'text-sm' : 'text-lg'} font-bold leading-none opacity-80`}>{genderSymbol}</span>
+                <span className={`${small ? 'text-xs' : 'text-lg'} font-bold leading-none opacity-80`}>{genderSymbol}</span>
             </div>
 
             {/* Center - gender symbol */}
@@ -118,7 +204,7 @@ export function Card({
             {/* Bottom row (rotated): number left, symbol right */}
             <div className="w-full flex justify-between items-end rotate-180">
                 <span className={`${fontSize} font-bold leading-none`}>{card.number}</span>
-                <span className={`${small ? 'text-sm' : 'text-lg'} font-bold leading-none opacity-80`}>{genderSymbol}</span>
+                <span className={`${small ? 'text-xs' : 'text-lg'} font-bold leading-none opacity-80`}>{genderSymbol}</span>
             </div>
         </div>
     );
@@ -128,12 +214,13 @@ export function Card({
 interface CardBackProps {
     small?: boolean;
     draggable?: boolean;
-    onClick?: () => void;
+    onClick?: (e: React.MouseEvent) => void;
     onDragStart?: (e: DragEvent<HTMLDivElement>) => void;
 }
 
 export function CardBack({ small = false, draggable = false, onClick, onDragStart }: CardBackProps) {
     const baseSize = small ? 'w-12 h-16' : 'w-16 h-24';
+    const { onTouchStart } = useTouchDrag(draggable, { pile: 'hand', index: 0 });
 
     return (
         <div
@@ -141,6 +228,7 @@ export function CardBack({ small = false, draggable = false, onClick, onDragStar
             draggable={draggable}
             onClick={onClick}
             onDragStart={onDragStart}
+            onTouchStart={onTouchStart}
         >
             <div className="w-10 h-14 border border-amber-500 rounded flex items-center justify-center bg-amber-800/50">
                 <span className="text-amber-400 text-2xl">🎴</span>
@@ -156,10 +244,14 @@ interface PileDepthProps {
     maxDepth?: number;
     small?: boolean;
     seed?: number; // For stable random rotations
+    clean?: boolean; // If true, no random rotation/offset
 }
 
 // Generate stable random values based on index and seed
-const getMessyTransform = (index: number, seed: number, depthFromTop: number) => {
+const getMessyTransform = (index: number, seed: number, depthFromTop: number, clean: boolean) => {
+    if (clean) {
+        return { rotation: 0, offsetX: 0, offsetY: 0 };
+    }
     // Use simple hash for stable randomness
     const hash1 = ((index * 7 + seed * 13) % 17) / 17; // 0-1
     const hash2 = ((index * 11 + seed * 19) % 23) / 23; // 0-1
@@ -176,14 +268,14 @@ const getMessyTransform = (index: number, seed: number, depthFromTop: number) =>
     return { rotation, offsetX, offsetY };
 };
 
-export function PileDepth({ count, children, maxDepth = 5, small = false, seed = 42 }: PileDepthProps) {
+export function PileDepth({ count, children, maxDepth = 5, small = false, seed = 42, clean = false }: PileDepthProps) {
     // Calculate depth layers (max 5 visible layers)
     const depthCount = Math.min(Math.max(count - 1, 0), maxDepth);
     const cardSize = small ? { w: 48, h: 64 } : { w: 64, h: 96 };
 
     // Fixed padding to prevent layout shifts - always reserve space for max depth
-    const messyPadding = 8;
-    const maxDepthOffset = maxDepth * 2;
+    const messyPadding = clean ? 0 : 8;
+    const maxDepthOffset = clean ? 0 : maxDepth * 2;
 
     return (
         <div
@@ -197,7 +289,7 @@ export function PileDepth({ count, children, maxDepth = 5, small = false, seed =
             {/* Depth layers - messy card edges behind the main card */}
             {Array.from({ length: depthCount }).map((_, i) => {
                 const depthFromTop = depthCount - i; // How far from top (1 = closest to top card)
-                const { rotation, offsetX, offsetY } = getMessyTransform(i, seed, depthFromTop);
+                const { rotation, offsetX, offsetY } = getMessyTransform(i, seed, depthFromTop, clean);
 
                 return (
                     <div
@@ -206,8 +298,8 @@ export function PileDepth({ count, children, maxDepth = 5, small = false, seed =
                         style={{
                             width: cardSize.w,
                             height: cardSize.h,
-                            top: `${messyPadding + (depthCount - i) * 2 + offsetY}px`,
-                            left: `${messyPadding + (depthCount - i) * 2 + offsetX}px`,
+                            top: `${messyPadding + (clean ? i * 2 : (depthCount - i) * 2 + offsetY)}px`,
+                            left: `${messyPadding + (clean ? i * 2 : (depthCount - i) * 2 + offsetX)}px`,
                             zIndex: i,
                             transform: `rotate(${rotation}deg)`,
                         }}
@@ -215,7 +307,7 @@ export function PileDepth({ count, children, maxDepth = 5, small = false, seed =
                 );
             })}
             {/* Main card on top - always straight */}
-            <div className="relative" style={{ zIndex: depthCount + 1, top: messyPadding, left: messyPadding }}>
+            <div className="relative" style={{ zIndex: depthCount + 1, top: messyPadding + (clean ? depthCount * 2 : 0), left: messyPadding + (clean ? depthCount * 2 : 0) }}>
                 {children}
             </div>
         </div>

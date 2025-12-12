@@ -82,8 +82,8 @@ function AnimatedScoreRow({
             className={`border-t border-gray-700 transition-all duration-300 ${showRow ? 'opacity-100' : 'opacity-0 translate-y-2'
                 } ${player.isHuman ? 'bg-gray-750' : ''}`}
         >
-            <td className="px-4 py-3">
-                <div className="flex items-center gap-2">
+            <td className="px-2 md:px-4 py-2 md:py-3">
+                <div className="flex items-center gap-1 md:gap-2">
                     {isWinner && <span className="animate-bounce">🏆</span>}
                     {isLeader && !isWinner && <span>👑</span>}
                     <span
@@ -97,19 +97,19 @@ function AnimatedScoreRow({
                     </span>
                 </div>
             </td>
-            <td className="px-4 py-3 text-center text-red-400 font-mono">
+            <td className="px-1 md:px-4 py-2 md:py-3 text-center text-red-400 font-mono">
                 {blitz}
             </td>
-            <td className="px-4 py-3 text-center text-green-400 font-mono">
+            <td className="px-1 md:px-4 py-2 md:py-3 text-center text-green-400 font-mono">
                 +{dutch}
             </td>
             <td
-                className={`px-4 py-3 text-center font-semibold font-mono ${round >= 0 ? 'text-green-400' : 'text-red-400'
+                className={`px-1 md:px-4 py-2 md:py-3 text-center font-semibold font-mono ${round >= 0 ? 'text-green-400' : 'text-red-400'
                     }`}
             >
                 {round >= 0 ? '+' : ''}{round}
             </td>
-            <td className="px-4 py-3 text-center font-bold text-white text-lg font-mono">
+            <td className="px-2 md:px-4 py-2 md:py-3 text-center font-bold text-white text-lg font-mono">
                 {total}
             </td>
         </tr>
@@ -173,16 +173,16 @@ export function RoundEndScreen({
                 </div>
             )}
 
-            <div className="bg-gray-900 rounded-xl p-8 max-w-lg w-full mx-4 shadow-2xl border border-gray-700 relative overflow-hidden">
+            <div className="bg-gray-900 rounded-xl p-4 md:p-8 max-w-lg w-full mx-4 shadow-2xl border border-gray-700 relative overflow-hidden">
                 {/* Celebration glow effect */}
                 <div className="absolute inset-0 bg-gradient-to-b from-yellow-500/10 to-transparent pointer-events-none" />
 
                 {/* Header */}
-                <div className="text-center mb-6 relative">
-                    <h2 className="text-4xl font-bold text-yellow-400 mb-2 animate-pulse">
+                <div className="text-center mb-4 md:mb-6 relative">
+                    <h2 className="text-3xl md:text-4xl font-bold text-yellow-400 mb-2 animate-pulse">
                         🎉 BLITZ! 🎉
                     </h2>
-                    <p className="text-gray-300">
+                    <p className="text-gray-300 text-sm md:text-base">
                         Round {roundNumber} ended by{' '}
                         <span className={`font-bold ${winner?.isHuman ? 'text-green-400' : 'text-blue-400'}`}>
                             {winner?.name}
@@ -191,15 +191,15 @@ export function RoundEndScreen({
                 </div>
 
                 {/* Score table */}
-                <div className="bg-gray-800 rounded-lg overflow-hidden mb-6 relative">
-                    <table className="w-full">
+                <div className="bg-gray-800 rounded-lg overflow-hidden mb-4 md:mb-6 relative">
+                    <table className="w-full text-sm md:text-base">
                         <thead>
                             <tr className="bg-gray-700">
-                                <th className="px-4 py-2 text-left text-gray-300">Player</th>
-                                <th className="px-4 py-2 text-center text-gray-300">Blitz</th>
-                                <th className="px-4 py-2 text-center text-gray-300">Dutch</th>
-                                <th className="px-4 py-2 text-center text-gray-300">Round</th>
-                                <th className="px-4 py-2 text-center text-gray-300 font-bold">Total</th>
+                                <th className="px-2 md:px-4 py-2 text-left text-gray-300">Player</th>
+                                <th className="px-1 md:px-4 py-2 text-center text-gray-300">Blitz</th>
+                                <th className="px-1 md:px-4 py-2 text-center text-gray-300">Dutch</th>
+                                <th className="px-1 md:px-4 py-2 text-center text-gray-300">Round</th>
+                                <th className="px-2 md:px-4 py-2 text-center text-gray-300 font-bold">Total</th>
                             </tr>
                         </thead>
                         <tbody>

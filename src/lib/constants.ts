@@ -62,7 +62,7 @@ export const AI_MISS_OPPORTUNITY_CHANCE = {
 export const STUCK_DETECTION_TIMEOUT_MS = 30000;
 export const HINT_DELAY_MS = 4000;
 export const COLLISION_FLASH_DURATION_MS = 300;
-export const DISCONNECTED_PLAYER_TIMEOUT_MS = 30000;
+export const DISCONNECTED_PLAYER_TIMEOUT_MS = 300000; // 5 minutes - allows time to switch apps and share links
 
 // UI
 export const WOOD_PILE_VISIBLE_CARDS = 3;

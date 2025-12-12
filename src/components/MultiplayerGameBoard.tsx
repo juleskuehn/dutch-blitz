@@ -58,7 +58,18 @@ export function MultiplayerGameBoard({
 
     // Fullscreen state
     const [isFullscreen, setIsFullscreen] = useState(false);
+    const [supportsFullscreen, setSupportsFullscreen] = useState(true);
     const rootRef = useRef<HTMLDivElement>(null);
+
+    // Check if fullscreen is supported (not on iOS Safari)
+    useEffect(() => {
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+            (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const hasFullscreenAPI = !!(document.documentElement.requestFullscreen ||
+            (document.documentElement as unknown as { webkitRequestFullscreen?: () => void }).webkitRequestFullscreen);
+        setSupportsFullscreen(hasFullscreenAPI && !isIOS);
+    }, []);
+
     // Fullscreen API helpers
 
     const enterFullscreen = () => {
@@ -510,6 +521,19 @@ export function MultiplayerGameBoard({
         }
     }, [humanPlayer, toGameState, playerId, onGameAction, localState.dutchPiles, triggerCollisionFlash]);
 
+    // Listen for custom touch drop events
+    useEffect(() => {
+        const handleTouchDrop = (e: Event) => {
+            const customEvent = e as CustomEvent;
+            const { source, target } = customEvent.detail;
+            if (source && target) {
+                handleDragDrop(source.pile, source.index, target.type, target.index);
+            }
+        };
+        window.addEventListener('game-card-drop', handleTouchDrop);
+        return () => window.removeEventListener('game-card-drop', handleTouchDrop);
+    }, [handleDragDrop]);
+
     if (!humanPlayer) {
         return (
             <div className="min-h-screen bg-gray-900 flex items-center justify-center">
@@ -526,7 +550,7 @@ export function MultiplayerGameBoard({
     const isHost = room.players.find(p => p.id === playerId)?.isHost ?? false;
 
     return (
-        <div ref={rootRef} className="min-h-screen bg-gradient-to-b from-gray-900 to-gray-800 p-4 select-none">
+        <div ref={rootRef} className="h-dvh w-full bg-gradient-to-b from-gray-900 to-gray-800 select-none overflow-hidden flex flex-col md:block md:p-4 md:h-screen">
             {/* Collision flash */}
             {collisionFlash && (
                 <div className="fixed inset-0 bg-red-500/30 pointer-events-none z-50 animate-pulse" />
@@ -617,8 +641,78 @@ export function MultiplayerGameBoard({
                 />
             )}
 
-            {/* Game layout - CSS Grid for better space distribution */}
-            <div className="max-w-7xl mx-auto h-[calc(100vh-2rem)] relative grid grid-cols-[auto_1fr_auto] grid-rows-[1fr_auto] gap-2">
+            {/* Mobile Header (Row 1) */}
+            <div className="flex md:hidden justify-between items-center p-2 bg-gray-800/80 border-b border-gray-700 z-20 shrink-0">
+                <div className="flex items-center gap-2">
+                    <span className="font-bold text-white">Dutch Blitz</span>
+                    {supportsFullscreen && (
+                        <button
+                            onClick={toggleFullscreen}
+                            className="p-1.5 bg-gray-700 text-white rounded border border-gray-600"
+                        >
+                            {isFullscreen ? '⛶' : '⛶'}
+                        </button>
+                    )}
+                </div>
+                <div className="flex items-center gap-3">
+                    <div className="flex flex-col items-end leading-tight">
+                        <span className="text-[10px] text-gray-400 uppercase">Score</span>
+                        <span className="text-lg font-bold text-yellow-400">{localState.scores[playerId] || 0}</span>
+                    </div>
+                    <button
+                        onClick={() => {
+                            onSetPaused?.(true);
+                            onPauseGame?.();
+                        }}
+                        className="p-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg border border-gray-600"
+                    >
+                        ⏸️
+                    </button>
+                </div>
+            </div>
+
+            {/* Mobile Opponents (Row 2) - HIDDEN as requested */}
+            {/* <div className="flex md:hidden justify-center gap-1 p-1 bg-black/20 overflow-x-auto min-h-[80px] shrink-0 items-start">
+                {otherPlayers.map(p => (
+                    <div key={p.id} className="scale-[0.6] origin-top -mb-8">
+                        <PlayerArea player={p} position="top" />
+                    </div>
+                ))}
+            </div> */}
+
+            {/* Mobile Dutch Piles (Row 3-6) - scales to fit available space */}
+            <div className="flex-1 relative flex items-center justify-center overflow-hidden md:hidden w-full min-h-0">
+                <div className="w-full h-full flex items-center justify-center p-1" style={{ maxHeight: '100%' }}>
+                    <DutchPilesArea
+                        dutchPiles={localState.dutchPiles}
+                        onDropOnDutch={(targetIndex, sourcePile, sourceIndex) => {
+                            handleDragDrop(sourcePile, sourceIndex, 'dutch', targetIndex);
+                        }}
+                        isMobile={true}
+                    />
+                </div>
+            </div>
+
+            {/* Mobile Player Area (Row 7) */}
+            <div className="md:hidden bg-gray-900/90 border-t border-gray-700 shrink-0 w-full overflow-hidden">
+                <div className="w-full flex justify-center">
+                    <PlayerArea
+                        player={humanPlayer}
+                        position="bottom"
+                        isCurrentPlayer
+                        selectedSource={selectedSource}
+                        hintedPiles={hintedPiles}
+                        onDropOnPost={(targetIndex, sourcePile, sourceIndex) => {
+                            handleDragDrop(sourcePile, sourceIndex, 'post', targetIndex);
+                        }}
+                        onFlipToWood={() => handleKeyPress(' ')}
+                        isMobile={true}
+                    />
+                </div>
+            </div>
+
+            {/* Desktop Game layout - CSS Grid for better space distribution */}
+            <div className="hidden md:grid max-w-7xl mx-auto h-[calc(100vh-2rem)] relative grid-cols-[auto_1fr_auto] grid-rows-[1fr_auto] gap-2">
                 {/* Minimal header - overlaid, doesn't take grid space */}
                 <div className="absolute bottom-0 left-0 right-0 flex justify-between items-center px-1 z-10 pointer-events-none">
                     <div className="flex items-center gap-2 pointer-events-auto">
@@ -659,7 +753,7 @@ export function MultiplayerGameBoard({
                 </div>
 
                 {/* Center column: Top opponent + Dutch piles */}
-                <div className="row-start-1 flex flex-col items-center justify-start gap-2 overflow-auto">
+                <div className="row-start-1 flex flex-col items-center gap-2 min-h-0">
                     {/* Top opponent */}
                     {otherPlayers.length >= 1 && (
                         <PlayerArea
@@ -669,13 +763,15 @@ export function MultiplayerGameBoard({
                         />
                     )}
 
-                    {/* Dutch piles */}
-                    <DutchPilesArea
-                        dutchPiles={localState.dutchPiles}
-                        onDropOnDutch={(targetIndex, sourcePile, sourceIndex) => {
-                            handleDragDrop(sourcePile, sourceIndex, 'dutch', targetIndex);
-                        }}
-                    />
+                    {/* Dutch piles - centered vertically within remaining space */}
+                    <div className="flex-1 min-h-0 w-full flex items-center justify-center">
+                        <DutchPilesArea
+                            dutchPiles={localState.dutchPiles}
+                            onDropOnDutch={(targetIndex, sourcePile, sourceIndex) => {
+                                handleDragDrop(sourcePile, sourceIndex, 'dutch', targetIndex);
+                            }}
+                        />
+                    </div>
                 </div>
 
                 {/* Right opponent - spans main row */}

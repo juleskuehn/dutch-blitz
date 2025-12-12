@@ -21,7 +21,6 @@ interface LobbyProps {
     onRemoveAI: (aiPlayerId: string) => void;
     onStartGame: () => void;
     onRefreshRooms: () => void;
-    onQuickPlay?: (settings: GameSettings) => void; // Quick play with AI - creates room, adds 3 AIs, starts
 }
 
 const SYMBOL_EMOJIS: Record<string, string> = {
@@ -54,11 +53,10 @@ export function Lobby({
     onRemoveAI,
     onStartGame,
     onRefreshRooms,
-    onQuickPlay,
 }: LobbyProps) {
     const [playerName, setPlayerName] = useState('');
     const [roomName, setRoomName] = useState('');
-    const [view, setView] = useState<'main' | 'create' | 'join' | 'room' | 'quickplay'>('main');
+    const [view, setView] = useState<'main' | 'create' | 'join' | 'room'>('main');
     const [error, setError] = useState<string | null>(null);
     const [noTypingMode, setNoTypingMode] = useState(true);
     const [aiDifficulty, setAiDifficulty] = useState<'easy' | 'normal' | 'hard'>('easy');
@@ -96,11 +94,8 @@ export function Lobby({
     }, [currentRoom]);
 
     const handleCreateRoom = () => {
-        if (!playerName.trim()) {
-            setError('Please enter your name');
-            return;
-        }
-        onCreateRoom(playerName.trim(), roomName.trim() || `${playerName}'s Game`, {
+        const finalPlayerName = playerName.trim() || `Player${Math.floor(Math.random() * 10000)}`;
+        onCreateRoom(finalPlayerName, roomName.trim() || `${finalPlayerName}'s Game`, {
             noTypingMode,
             aiDifficulty,
         });
@@ -117,7 +112,7 @@ export function Lobby({
     const currentPlayer = currentRoom?.players.find(p => p.id === playerId);
     const isHost = currentPlayer?.isHost ?? false;
     const allReady = currentRoom?.players.every(p => p.isReady || p.isAI) ?? false;
-    const canStart = isHost && currentRoom && currentRoom.players.length >= 2 && allReady;
+    const canStart = currentRoom && currentRoom.players.length >= 2 && allReady;
 
     // Main menu
     if (view === 'main') {
@@ -175,106 +170,6 @@ export function Lobby({
                                 <span className="px-2 bg-gray-800 text-gray-400">or</span>
                             </div>
                         </div>
-
-                        <button
-                            onClick={() => setView('quickplay')}
-                            className="w-full py-3 bg-gray-700 hover:bg-gray-600 text-gray-200 font-bold rounded-lg transition-colors"
-                        >
-                            🤖 Quick Play vs AI
-                        </button>
-                    </div>
-
-                    <div className="mt-6 flex justify-center">
-                        <ConnectionStatusIndicator isConnected={isConnected} />
-                    </div>
-                </div>
-            </div>
-        );
-    }
-
-    // Quick play view - settings for single player vs AI
-    if (view === 'quickplay') {
-        const handleQuickPlay = () => {
-            if (!playerName.trim()) {
-                setError('Please enter your name');
-                return;
-            }
-            if (onQuickPlay) {
-                onQuickPlay({ noTypingMode, aiDifficulty });
-            }
-        };
-
-        return (
-            <div className="min-h-screen bg-gradient-to-b from-gray-900 to-gray-800 flex items-center justify-center p-4">
-                <div className="bg-gray-800 rounded-xl p-8 max-w-md w-full shadow-2xl border border-gray-700">
-                    <button
-                        onClick={() => setView('main')}
-                        className="text-gray-400 hover:text-white mb-4 flex items-center gap-2"
-                    >
-                        ← Back
-                    </button>
-
-                    <h2 className="text-2xl font-bold text-white mb-2">Quick Play vs AI</h2>
-                    <p className="text-gray-400 text-sm mb-6">Play against 3 AI opponents</p>
-
-                    <div className="space-y-4">
-                        {/* Game Settings */}
-                        <div>
-                            <h3 className="text-sm font-semibold text-gray-300 mb-3">Game Settings</h3>
-
-                            {/* Typing Mode Toggle */}
-                            <div className="flex items-center justify-between mb-4">
-                                <div>
-                                    <label className="text-sm text-gray-300">Spacebar Mode</label>
-                                    <p className="text-xs text-gray-500">Press spacebar instead of typing</p>
-                                </div>
-                                <button
-                                    onClick={() => setNoTypingMode(!noTypingMode)}
-                                    className={`relative w-12 h-6 rounded-full transition-colors ${noTypingMode ? 'bg-yellow-500' : 'bg-gray-600'
-                                        }`}
-                                >
-                                    <div
-                                        className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-transform ${noTypingMode ? 'translate-x-7' : 'translate-x-1'
-                                            }`}
-                                    />
-                                </button>
-                            </div>
-
-                            {/* AI Difficulty */}
-                            <div>
-                                <label className="block text-sm text-gray-300 mb-2">AI Difficulty</label>
-                                <div className="flex gap-2">
-                                    {(['easy', 'normal', 'hard'] as const).map((diff) => (
-                                        <button
-                                            key={diff}
-                                            onClick={() => setAiDifficulty(diff)}
-                                            className={`flex-1 py-2 px-3 rounded-lg text-sm font-medium transition-colors ${aiDifficulty === diff
-                                                ? diff === 'easy'
-                                                    ? 'bg-green-600 text-white'
-                                                    : diff === 'normal'
-                                                        ? 'bg-yellow-500 text-black'
-                                                        : 'bg-red-600 text-white'
-                                                : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
-                                                }`}
-                                        >
-                                            {diff.charAt(0).toUpperCase() + diff.slice(1)}
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
-                        </div>
-
-                        {error && (
-                            <p className="text-red-400 text-sm">{error}</p>
-                        )}
-
-                        <button
-                            onClick={handleQuickPlay}
-                            disabled={!isConnected}
-                            className="w-full py-3 bg-yellow-500 hover:bg-yellow-400 disabled:bg-gray-600 disabled:text-gray-400 text-black font-bold rounded-lg transition-colors"
-                        >
-                            🚀 Start Game
-                        </button>
                     </div>
 
                     <div className="mt-6 flex justify-center">
@@ -318,8 +213,8 @@ export function Lobby({
                         <div className="border-t border-gray-600 pt-4">
                             <h3 className="text-sm font-semibold text-gray-300 mb-3">Game Settings</h3>
 
-                            {/* Typing Mode Toggle */}
-                            <div className="flex items-center justify-between mb-4">
+                            {/* Typing Mode Toggle - Hidden on mobile */}
+                            <div className="flex items-center justify-between mb-4 md:flex hidden">
                                 <div>
                                     <label className="text-sm text-gray-300">Spacebar Mode</label>
                                     <p className="text-xs text-gray-500">Press spacebar instead of typing</p>
@@ -335,6 +230,10 @@ export function Lobby({
                                     />
                                 </button>
                             </div>
+                            {/* Mobile only message - REMOVED */}
+                            {/* <div className="md:hidden mb-4 text-sm text-gray-400">
+                                <span className="text-yellow-400">ℹ️</span> Spacebar mode is enabled for mobile
+                            </div> */}
 
                             {/* AI Difficulty */}
                             <div>
@@ -551,19 +450,18 @@ export function Lobby({
                             </button>
                         )}
 
-                        {isHost && (
-                            <button
-                                onClick={onStartGame}
-                                disabled={!canStart}
-                                className="w-full py-3 bg-yellow-500 hover:bg-yellow-400 disabled:bg-gray-600 disabled:text-gray-400 text-black font-bold rounded-lg transition-colors"
-                            >
-                                {currentRoom.players.length < 2
-                                    ? 'Need 2+ players'
-                                    : !allReady
-                                        ? 'Waiting for players...'
-                                        : '🚀 Start Game'}
-                            </button>
-                        )}
+                        {/* Start Game button - visible to everyone */}
+                        <button
+                            onClick={onStartGame}
+                            disabled={!canStart}
+                            className="w-full py-3 bg-yellow-500 hover:bg-yellow-400 disabled:bg-gray-600 disabled:text-gray-400 text-black font-bold rounded-lg transition-colors"
+                        >
+                            {currentRoom.players.length < 2
+                                ? 'Need 2+ players'
+                                : !allReady
+                                    ? 'Waiting for players...'
+                                    : '🚀 Start Game'}
+                        </button>
                     </div>
 
                     <div className="mt-6 flex justify-center">

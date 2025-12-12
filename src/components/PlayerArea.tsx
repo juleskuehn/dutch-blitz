@@ -16,6 +16,7 @@ interface PlayerAreaProps {
     onDragStart?: (pile: PileType, index: number) => void;
     onDropOnPost?: (targetIndex: number, sourcePile: PileType, sourceIndex: number) => void;
     onFlipToWood?: () => void; // Called when dragging from hand to wood pile
+    isMobile?: boolean;
 }
 
 export function PlayerArea({
@@ -29,6 +30,7 @@ export function PlayerArea({
     onDragStart,
     onDropOnPost,
     onFlipToWood,
+    isMobile = false,
 }: PlayerAreaProps) {
     const isRotated = position === 'top';
     const isVertical = position === 'left' || position === 'right';
@@ -214,28 +216,32 @@ export function PlayerArea({
     // Main player area (bottom of screen)
     // Layout order per rules: Post piles (LEFT) - Blitz pile - Wood pile - Hand (RIGHT)
     return (
-        <div className="flex items-start gap-4 p-4 bg-gray-800/70 rounded-xl">
+        <div
+            className={`flex items-start ${isMobile ? 'gap-2 px-2 pt-3 justify-start w-full' : 'gap-4 p-4 bg-gray-800/70 rounded-xl'}`}
+        >
             {/* Post piles - fan out vertically to show stacking */}
-            <div className="flex gap-2 items-start">
+            <div className={`flex ${isMobile ? 'gap-1' : 'gap-2'} items-start`}>
                 {player.postPiles.map((pile, i) => {
                     // Show up to 3 cards fanned out vertically
                     const visibleCards = pile.slice(-3);
                     const keyLabels = ['A', 'S', 'D'];
                     return (
                         <div key={i} className="flex flex-col items-center">
-                            <span className="text-xs text-gray-400 mb-1">POST ({keyLabels[i]})</span>
-                            {/* Fixed height container for 3 fanned cards: base card (96px) + 2 offsets (40px) = 136px */}
+                            {!isMobile && <span className="text-xs text-gray-400 mb-1">POST ({keyLabels[i]})</span>}
+                            {/* Fixed height container for 3 fanned cards: desktop (96px + 40px = 136px), mobile (64px + 40px = 104px) */}
                             <div
-                                className={`relative h-36 w-16 transition-transform ${dragOverPostIndex === i ? 'scale-110 ring-2 ring-yellow-400 rounded-lg' : ''
+                                className={`relative ${isMobile ? 'h-[104px] w-12' : 'h-36 w-16'} transition-transform ${dragOverPostIndex === i ? 'scale-110 ring-2 ring-yellow-400 rounded-lg' : ''
                                     }`}
                                 onDrop={(e) => handlePostDrop(e, i)}
                                 onDragOver={handleDragOver}
                                 onDragEnter={() => setDragOverPostIndex(i)}
                                 onDragLeave={() => setDragOverPostIndex(null)}
+                                data-pile-type="post"
+                                data-pile-index={i}
                             >
                                 {visibleCards.length === 0 ? (
                                     <div className="absolute top-0">
-                                        <Card label="Empty" />
+                                        <Card label="Empty" small={isMobile} />
                                     </div>
                                 ) : (
                                     visibleCards.map((card, j) => (
@@ -252,6 +258,7 @@ export function PlayerArea({
                                                 draggable={j === visibleCards.length - 1}
                                                 dragData={{ pile: 'post', index: i }}
                                                 onDragStart={() => handleDragStart('post', i)}
+                                                small={isMobile}
                                             />
                                         </div>
                                     ))
@@ -262,102 +269,165 @@ export function PlayerArea({
                 })}
             </div>
 
-            {/* Divider */}
-            <div className="w-px h-32 bg-gray-600" />
-
-            {/* Blitz pile (with depth visualization) - positioned AFTER post piles per rules */}
-            <div className="flex flex-col items-center">
-                <span className="text-xs text-gray-400 mb-1">BLITZ (F)</span>
-                <div className="relative">
-                    {/* Badge */}
-                    <div className="absolute -top-2 -right-2 z-10 bg-red-600 text-white text-sm font-bold rounded-full w-6 h-6 flex items-center justify-center">
-                        {player.blitzPile.length}
+            {/* Mobile Blitz - immediately right of posts */}
+            {isMobile && (
+                <div className="flex flex-col items-center">
+                    <div className="relative">
+                        <div className="absolute -top-2 -right-2 z-10 bg-red-600 text-white text-sm font-bold rounded-full w-6 h-6 flex items-center justify-center">
+                            {player.blitzPile.length}
+                        </div>
+                        <PileDepth count={player.blitzPile.length} seed={1} small={true} clean={true}>
+                            <Card
+                                card={blitzTopCard || undefined}
+                                selected={isSelected('blitz', 0)}
+                                hinted={isHinted('blitz')}
+                                onClick={() => handleClick('blitz', 0)}
+                                label="Empty!"
+                                draggable={!!blitzTopCard}
+                                dragData={{ pile: 'blitz', index: 0 }}
+                                onDragStart={() => handleDragStart('blitz', 0)}
+                                small={true}
+                            />
+                        </PileDepth>
                     </div>
-                    <PileDepth count={player.blitzPile.length} seed={1}>
-                        <Card
-                            card={blitzTopCard || undefined}
-                            selected={isSelected('blitz', 0)}
-                            hinted={isHinted('blitz')}
-                            onClick={() => handleClick('blitz', 0)}
-                            label="Empty!"
-                            draggable={!!blitzTopCard}
-                            dragData={{ pile: 'blitz', index: 0 }}
-                            onDragStart={() => handleDragStart('blitz', 0)}
-                        />
-                    </PileDepth>
                 </div>
-            </div>
+            )}
 
-            {/* Divider */}
-            <div className="w-px h-32 bg-gray-600" />
+            {/* Blitz pile (with depth visualization) - immediately right of post piles */}
+            {!isMobile && (
+                <div className="flex flex-col items-center">
+                    <span className="text-xs text-gray-400 mb-1">BLITZ (F)</span>
+                    <div className="relative">
+                        {/* Badge */}
+                        <div className="absolute -top-2 -right-2 z-10 bg-red-600 text-white text-sm font-bold rounded-full w-6 h-6 flex items-center justify-center">
+                            {player.blitzPile.length}
+                        </div>
+                        <PileDepth count={player.blitzPile.length} seed={1} small={false} clean={false}>
+                            <Card
+                                card={blitzTopCard || undefined}
+                                selected={isSelected('blitz', 0)}
+                                hinted={isHinted('blitz')}
+                                onClick={() => handleClick('blitz', 0)}
+                                label="Empty!"
+                                draggable={!!blitzTopCard}
+                                dragData={{ pile: 'blitz', index: 0 }}
+                                onDragStart={() => handleDragStart('blitz', 0)}
+                                small={false}
+                            />
+                        </PileDepth>
+                    </div>
+                </div>
+            )}
 
             {/* Typing area - centered between blitz and wood */}
-            {typingArea && (
+            {!isMobile && typingArea && (
                 <>
                     <div className="flex flex-col items-center">
                         {typingArea}
                     </div>
-                    <div className="w-px h-32 bg-gray-600" />
                 </>
             )}
 
-            {/* Wood pile (stack) - only top card visible per rules */}
-            <div className="flex flex-col items-center">
-                <span className="text-xs text-gray-400 mb-1">WOOD (J)</span>
-                <div
-                    className={`relative rounded-lg transition-colors ${dragOverWood ? 'bg-yellow-500/20 ring-2 ring-yellow-400' : ''
-                        }`}
-                    onDrop={handleWoodDrop}
-                    onDragOver={handleDragOver}
-                    onDragEnter={() => setDragOverWood(true)}
-                    onDragLeave={() => setDragOverWood(false)}
-                >
-                    <PileDepth count={player.woodPile.length} seed={42}>
-                        {woodTopCard ? (
-                            <Card
-                                card={woodTopCard}
-                                selected={isSelected('wood', 0)}
-                                hinted={isHinted('wood')}
-                                onClick={() => handleClick('wood', 0)}
-                                draggable={true}
-                                dragData={{ pile: 'wood', index: 0 }}
-                                onDragStart={() => handleDragStart('wood', 0)}
-                            />
-                        ) : (
-                            <Card label="Empty" />
-                        )}
-                    </PileDepth>
+            {/* Wood pile: right-aligned on mobile */}
+            {isMobile ? (
+                <div className="flex flex-col items-center ml-auto">
+                    <div
+                        className={`relative rounded-lg transition-colors ${dragOverWood ? 'bg-yellow-500/20 ring-2 ring-yellow-400' : ''}`}
+                        onDrop={handleWoodDrop}
+                        onDragOver={handleDragOver}
+                        onDragEnter={() => setDragOverWood(true)}
+                        onDragLeave={() => setDragOverWood(false)}
+                        data-pile-type="wood"
+                        onClick={onFlipToWood ? onFlipToWood : undefined}
+                    >
+                        <PileDepth count={player.woodPile.length} seed={42} small={true}>
+                            {woodTopCard ? (
+                                <Card
+                                    card={woodTopCard}
+                                    selected={isSelected('wood', 0)}
+                                    hinted={isHinted('wood')}
+                                    onClick={onFlipToWood ? (e) => { e.stopPropagation(); onFlipToWood(); } : () => handleClick('wood', 0)}
+                                    draggable={true}
+                                    dragData={{ pile: 'wood', index: 0 }}
+                                    onDragStart={() => handleDragStart('wood', 0)}
+                                    small={true}
+                                />
+                            ) : (
+                                <Card
+                                    label="FLIP HAND"
+                                    small={true}
+                                    onClick={onFlipToWood ? (e) => { e.stopPropagation(); onFlipToWood(); } : undefined}
+                                />
+                            )}
+                        </PileDepth>
+                    </div>
                 </div>
-            </div>
+            ) : (
+                <>
+                    {/* Wood pile (stack) - only top card visible per rules */}
+                    <div className="flex flex-col items-center">
+                        {!isMobile && <span className="text-xs text-gray-400 mb-1">WOOD (J)</span>}
+                        <div
+                            className={`relative rounded-lg transition-colors ${dragOverWood ? 'bg-yellow-500/20 ring-2 ring-yellow-400' : ''
+                                }`}
+                            onDrop={handleWoodDrop}
+                            onDragOver={handleDragOver}
+                            onDragEnter={() => setDragOverWood(true)}
+                            onDragLeave={() => setDragOverWood(false)}
+                            data-pile-type="wood"
+                        >
+                            <PileDepth count={player.woodPile.length} seed={42} small={isMobile}>
+                                {woodTopCard ? (
+                                    <Card
+                                        card={woodTopCard}
+                                        selected={isSelected('wood', 0)}
+                                        hinted={isHinted('wood')}
+                                        onClick={() => handleClick('wood', 0)}
+                                        draggable={true}
+                                        dragData={{ pile: 'wood', index: 0 }}
+                                        onDragStart={() => handleDragStart('wood', 0)}
+                                        small={isMobile}
+                                    />
+                                ) : (
+                                    <Card label="FLIP HAND" small={isMobile} />
+                                )}
+                            </PileDepth>
+                        </div>
+                    </div>
+                </>
+            )}
 
             {/* Hand (face down) - draggable to wood pile, clickable to flip */}
-            <div className="flex flex-col items-center">
-                <span className="text-xs text-gray-400 mb-1">HAND (H)</span>
-                <div
-                    className="relative cursor-pointer"
-                    onClick={isCurrentPlayer && onFlipToWood ? onFlipToWood : undefined}
-                >
-                    {/* Badge */}
-                    {player.hand.length > 0 && (
-                        <div className="absolute -top-2 -right-2 z-10 bg-blue-600 text-white text-sm font-bold rounded-full w-6 h-6 flex items-center justify-center">
-                            {player.hand.length}
-                        </div>
-                    )}
-                    <PileDepth count={player.hand.length} seed={99}>
-                        {player.hand.length > 0 ? (
-                            <CardBack
-                                draggable={isCurrentPlayer}
-                                onDragStart={(e) => {
-                                    e.dataTransfer.setData('text/plain', JSON.stringify({ pile: 'hand', index: 0 }));
-                                    e.dataTransfer.effectAllowed = 'move';
-                                }}
-                            />
-                        ) : (
-                            <Card label="Empty" />
+            {!isMobile && (
+                <div className="flex flex-col items-center">
+                    <span className="text-xs text-gray-400 mb-1">HAND (H)</span>
+                    <div
+                        className="relative cursor-pointer"
+                        onClick={isCurrentPlayer && onFlipToWood ? onFlipToWood : undefined}
+                    >
+                        {/* Badge */}
+                        {player.hand.length > 0 && (
+                            <div className="absolute -top-2 -right-2 z-10 bg-blue-600 text-white text-sm font-bold rounded-full w-6 h-6 flex items-center justify-center">
+                                {player.hand.length}
+                            </div>
                         )}
-                    </PileDepth>
+                        <PileDepth count={player.hand.length} seed={99} small={isMobile}>
+                            {player.hand.length > 0 ? (
+                                <CardBack
+                                    draggable={isCurrentPlayer}
+                                    onDragStart={(e) => {
+                                        e.dataTransfer.setData('text/plain', JSON.stringify({ pile: 'hand', index: 0 }));
+                                        e.dataTransfer.effectAllowed = 'move';
+                                    }}
+                                    small={isMobile}
+                                />
+                            ) : (
+                                <Card label="Empty" small={isMobile} />
+                            )}
+                        </PileDepth>
+                    </div>
                 </div>
-            </div>
+            )}
         </div>
     );
 }

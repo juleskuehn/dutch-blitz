@@ -867,7 +867,7 @@ app.prepare().then(() => {
                     if (!currentRoomId || !currentPlayerId) return;
 
                     const room = rooms.get(currentRoomId);
-                    if (!room || room.hostId !== currentPlayerId) return;
+                    if (!room) return;
                     if (room.players.length < MIN_PLAYERS_TO_START) {
                         socket.emit('message', { type: 'error', message: `Need at least ${MIN_PLAYERS_TO_START} players` } as ServerMessage);
                         return;

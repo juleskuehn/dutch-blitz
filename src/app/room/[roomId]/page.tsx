@@ -63,6 +63,13 @@ export default function RoomPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [socket.isConnected, roomId, socket.currentRoom, playerName, socket.joinRoom]);
 
+    // Request game state if room is playing but we don't have state yet
+    useEffect(() => {
+        if (socket.currentRoom?.status === 'playing' && !gameState) {
+            socket.requestSync();
+        }
+    }, [socket.currentRoom, gameState, socket]);
+
     // Handle "Room not found" error - show error screen with option to go home
     if (error === 'Room not found') {
         return (
